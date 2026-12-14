@@ -1,0 +1,2791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Proxy Manager</title>
+<meta name="description" content="Leave arrangement and proxy management for schools">
+<meta name="theme-color" content="#121d29">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Proxy Manager">
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#172033;--mute:#5d6880;--line:#dde2ec;--brand:#1f4b99;--soft:#eaf0fb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+h2{font-size:16px;margin:0 0 10px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:7px;padding:8px 10px;background:#fff;max-width:100%}
+button{cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+button.danger{color:#a3241c}
+button.small{padding:4px 9px;font-size:13px}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);font-weight:600}
+label input,label select,label textarea{color:var(--ink);font-weight:400;font-size:14px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+// the cloud (Firebase) part loads separately; if it cannot load, the app runs in local mode
+window.cloudReady = new Promise(function(resolve){
+  window.__cloudResolve = resolve;
+  if(window.cloudAdapter) resolve(window.cloudAdapter);
+  setTimeout(function(){ resolve(null); }, 10000);
+});
+</script>
+<style>
+[hidden]{display:none!important}
+#gate{position:fixed;inset:0;background:radial-gradient(circle at 50% 0%,#1d2d40 0,#121d29 60%);display:none;align-items:center;justify-content:center;padding:14px;z-index:60;overflow:auto}
+#gate.show{display:flex}
+.gbox{background:#fffdf8;border:1px solid #e6d9bf;border-top:4px solid #c9a46a;border-radius:14px;padding:20px 18px;box-shadow:0 18px 50px #00000066;width:380px;max-width:100%;display:flex;flex-direction:column;gap:10px}
+.gbox h2{margin:0}
+.gbrand{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:2px;text-align:center}
+.gbrand img{width:96px;height:96px;border-radius:50%;box-shadow:0 6px 18px #121d2955}
+.gbrand b{font-size:15px;letter-spacing:.4px;color:#121d29}
+.gbrand span{font-size:11px;letter-spacing:2.5px;color:#9a7b45;font-weight:700}
+.gbox button.primary{background:#121d29;border-color:#121d29;color:#f4ece0}
+.gbox button.primary:hover{background:#1d2d40}
+.gmsg{color:#98201a;min-height:18px;margin:0;font-size:13px}
+.col{display:flex;flex-direction:column;gap:8px}
+header button.small{background:#c9a46a;border-color:#c9a46a;color:#121d29}
+#syncState{font-size:12px;margin-right:6px}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#121d29;border-bottom:3px solid #c9a46a;color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header b{font-size:17px;letter-spacing:.2px}
+.brandline{display:flex;align-items:center;gap:10px}
+.brandline img{width:34px;height:34px;border-radius:50%}
+nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:0 8px;position:sticky;top:0;z-index:2}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap;color:var(--mute);padding:12px}
+nav button.on{color:var(--brand);border-bottom-color:var(--brand)}
+main{max-width:1100px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px #1720330d}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:middle}
+th{background:var(--soft);font-size:12px;white-space:nowrap}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap;background:#e8ebf2;color:#3d475c}
+.green{background:#dcf3e4;color:#17663a}
+.blue{background:#dde9fd;color:#1d4590}
+.amber{background:#fdeecb;color:#855400}
+.red{background:#fbe0de;color:#98201a}
+.mute{color:var(--mute);font-size:12px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.checks label{flex-direction:row;align-items:center;border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.summary>b{font-size:17px}
+.summary span{display:inline-block;margin-right:14px;color:var(--mute);font-size:13px}
+.summary span b{color:var(--ink)}
+.summary.ok>b{color:#17663a}
+.summary.warn>b{color:#98201a}
+.bar{height:8px;background:#e8ebf2;border-radius:8px;margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:#238a50}
+.sheet{padding:10px}
+.title{background:#dbe9f6;color:#17365d;text-align:center;font-weight:700;padding:7px}
+.title span{display:block;font-size:12px}
+.key{display:inline-block;width:11px;height:11px;border:1px solid #9db4cc;background:#fff;margin:0 4px 0 8px}
+.worst,.key.worst{background:#fdeecb}
+.none,.key.none{background:#fbe0de}
+.grid9{table-layout:fixed;width:100%;min-width:928px;border-collapse:separate;border-spacing:0}
+.grid9 th,.grid9 td{border-right:1px solid #9db4cc;border-bottom:1px solid #9db4cc;padding:0;text-align:center;overflow-wrap:anywhere}
+.grid9 th{background:#335a80;color:#fff;padding:7px 2px}
+.grid9 .c1{width:36px;position:sticky;left:0;z-index:1;border-left:1px solid #9db4cc}
+.grid9 .c2{width:116px;position:sticky;left:36px;z-index:1;text-align:left;padding:5px}
+.grid9 td.c1,.grid9 td.c2{background:#f1f4f9}
+.grid9 td button{display:block;width:100%;min-height:62px;border:0;border-radius:0;background:transparent;padding:4px 2px;font-weight:400;font-size:12px;line-height:1.25}
+.grid9 td button b,.grid9 td button span,.grid9 td button small{display:block}
+.grid9 small{color:var(--mute);font-size:10px}
+.grid9 small.loc{color:#2c4d75;font-size:9.5px}
+@media screen and (max-width:600px){
+  .grid9{min-width:720px}
+  .grid9 .c1{width:28px;font-size:11px}
+  .grid9 .c2{width:92px;left:28px;font-size:12px}
+  .grid9 .c2 .mute{font-size:10px}
+  .grid9 td button{font-size:11px;padding:4px 1px}
+}
+#modal{position:fixed;inset:0;background:#0b142980;display:none;align-items:center;justify-content:center;padding:12px;z-index:10}
+#modal.show{display:flex}
+#modalBox{background:#fff;border-radius:12px;padding:16px;width:560px;max-width:100%;max-height:90vh;overflow:auto}
+#modalBox.wide{width:980px}
+.pickRow{cursor:pointer}
+.pickRow:hover td{background:var(--soft)}
+.pickRow.sel td{background:#dbe9f6}
+button.pillOn{background:var(--brand);border-color:var(--brand);color:#fff}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#172033;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:20;max-width:92vw}
+#printArea{display:none}
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  body{background:#fff}
+  header,nav,main,#modal,#toast{display:none!important}
+  #printArea{display:block!important}
+}
+</style>
+
+<header>
+  <span class="brandline"><img src="data:image/png;base64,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" alt="" width="34" height="34"><b>Proxy &amp; Leave Arrangement</b></span>
+  <span id="schoolName0"></span>
+  <span><span id="syncState"></span><button class="small" id="logoutBtn" data-act="logout" hidden>Logout</button></span>
+</header>
+<nav id="tabs"></nav>
+<main id="view"></main>
+<div id="modal"><div id="modalBox"></div></div>
+<div id="toast" role="status"></div>
+<div id="gate"></div>
+<div id="printArea"></div>
+
+<script>
+"use strict";
+// ===================== CONSTANTS =====================
+var PERIODS = ["P0","P1","P2","P3","P4","P5","P6","P7","P8"];
+var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+var DESIG = ["PGT","TGT","PRT","SET"];
+var MAX_PERIODS = 5;       // own classes + proxies in one day; 6th only in worst case
+var EXTRA_TAG = "6th Period Fallback";
+var LEAVE_TYPES = ["CL","EL","ML","Duty","Half-Day"];
+var KEY = "proxyManagerV1";
+
+var store = null;          // {current, schools:{schoolId:{...}}}
+var tab = "Dashboard";
+var selDate = todayStr();
+var ttDay = "Default";
+var clsGrade = "";
+var clsSection = "";
+var clsDay = "Default";
+var search = "";
+var ttSearch = "";
+var isGenerating = false;
+var storageOK = true;
+var downloads = null;      // only available on the hosted page
+var hosted = !!(window.claude && window.claude.use);
+
+// ===================== SMALL HELPERS =====================
+function $(id){ return document.getElementById(id); }
+function esc(v){
+  return String(v == null ? "" : v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function pad(n){ return (n < 10 ? "0" : "") + n; }
+function todayStr(){ var d = new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+function validDate(s){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return false;
+  var p = s.split("-"), d = new Date(+p[0], p[1]-1, +p[2]);
+  return d.getMonth() === p[1]-1 && d.getDate() === +p[2];
+}
+function dayName(s){ var p = s.split("-"); return DAYS[new Date(+p[0], p[1]-1, +p[2]).getDay()]; }
+function niceDate(s){ var p = s.split("-"); return p[2]+"-"+p[1]+"-"+p[0]; }
+function newId(prefix){ return prefix + Date.now().toString(36) + Math.floor(Math.random()*1e6).toString(36); }
+function school(){ return store && store.schools[store.current]; }
+function teacherById(s, id){
+  for(var i=0;i<s.teachers.length;i++){ if(s.teachers[i].teacherId === id) return s.teachers[i]; }
+  return null;
+}
+function options(list, selected){
+  var h = "";
+  for(var i=0;i<list.length;i++){
+    h += "<option" + (list[i] === selected ? " selected" : "") + ">" + esc(list[i]) + "</option>";
+  }
+  return h;
+}
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t.timer); t.timer = setTimeout(function(){ t.style.display = "none"; }, 3500);
+}
+// "", null, "-" and any case of "free" all mean FREE
+function normClass(v){
+  var s = String(v == null ? "" : v).trim().replace(/\s+/g," ").toUpperCase();
+  if(s === "" || s === "-" || s === "FREE") return "FREE";
+  return s;
+}
+
+// ===================== SAMPLE DATA =====================
+function seededRandom(seed){
+  return function(){ seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+}
+function ordinal(g){ return g + (g === 1 ? "ST" : g === 2 ? "ND" : g === 3 ? "RD" : "TH"); }
+function classList(from, to, sections){
+  var out = [];
+  for(var g=from; g<=to; g++){
+    for(var i=0;i<sections.length;i++) out.push(ordinal(g) + " " + sections[i]);
+  }
+  return out;
+}
+// all 9-period busy/free patterns with n classes and never 3 in a row
+function patterns(n){
+  var out = [];
+  for(var m=0;m<512;m++){
+    var bits = [], count = 0, run = 0, ok = true;
+    for(var i=0;i<9;i++){
+      var b = (m >> i) & 1;
+      bits.push(b); count += b;
+      run = b ? run+1 : 0;
+      if(run > 2) ok = false;
+    }
+    if(ok && count === n) out.push(bits);
+  }
+  return out;
+}
+// which free periods of a day pattern can take a proxy without 3 in a row
+function canTake(bits){
+  var out = [];
+  for(var p=0;p<9;p++){
+    var run = 1, i;
+    for(i=p-1; i>=0 && bits[i]; i--) run++;
+    for(i=p+1; i<9 && bits[i]; i++) run++;
+    out.push(!bits[p] && run <= 2 ? 1 : 0);
+  }
+  return out;
+}
+function makeSchool(schoolId, name, seed, withSample){
+  var s = {schoolId:schoolId, name:name, preparedBy:"", activePeriods:0, scheduleMode:"8", classRange:"auto", teachers:[], timetable:[], timetables:{"8":[], "6":[]}, leaves:[], arrangements:{}, classTeachers:{}, classLocations:{}};
+  if(!withSample) return s;
+  var rnd = seededRandom(seed);
+  var names = ["Anita Sharma","Rajesh Verma","Sunita Gupta","Amit Kumar","Priya Singh","Vikram Rathore","Neha Agarwal","Suresh Yadav","Kavita Joshi","Manoj Tiwari",
+    "Pooja Mehta","Deepak Chauhan","Rekha Nair","Sanjay Mishra","Meenakshi Iyer","Arun Pandey","Shalini Kapoor","Ramesh Gupta","Geeta Rani","Harpreet Kaur",
+    "Mohd. Imran","Swati Saxena","Naveen Reddy","Anjali Bhatt","Pankaj Jain","Farida Khan","Rohit Malhotra","Lakshmi Menon","Ashok Dubey","Nidhi Bansal",
+    "Gurpreet Singh","Seema Chaudhary","Vivek Srivastava","Radha Krishnan","Mamta Negi","Joseph Mathew","Ritu Arora","Dinesh Solanki","Shabnam Ansari","Alok Ranjan",
+    "Bhavna Desai","Karan Bhardwaj","Usha Pillai","Mukesh Saini","Tanvi Kulkarni","Yogesh Dahiya","Savita Hooda","Abhishek Sen","Preeti Walia","Naresh Bhatia",
+    "Sonia Rawat","Hemant Joshi","Kiran Bala","Satish Kumar","Aarti Tyagi","Devender Rana","Nisha Thakur","Rakesh Sehgal","Poonam Dagar","Ajay Bisht",
+    "Madhu Khanna","Sandeep Nagar","Jyoti Rastogi","Firoz Alam","Reena Mathur","Gaurav Sethi","Leela Thomas","Parveen Lakra","Chitra Venkat","Om Prakash",
+    "Shweta Dixit","Brijesh Maurya","Anuradha Ghosh","Tarun Kohli","Vandana Shukla","Iqbal Ahmed","Komal Chhabra","Mahesh Prajapati","Deepa Raman","Nitin Gahlot",
+    "Archana Sinha","Kuldeep Mann","Rashmi Oberoi","Sunil Barua"];
+  // [designation, subject, department, how many]
+  var plan = [["PGT","Physics","Science",2],["PGT","Chemistry","Science",2],["PGT","Mathematics","Mathematics",2],["PGT","Computer Science","Computer",2],["PGT","English","Languages",2],["PGT","Biology","Science",2],
+    ["TGT","Mathematics","Mathematics",11],["TGT","Science","Science",11],["TGT","English","Languages",11],["TGT","Hindi","Languages",8],["TGT","Social Science","Humanities",9],["TGT","Sanskrit","Languages",4],
+    ["PRT","English","Primary",3],["PRT","Mathematics","Primary",3],["PRT","Hindi","Primary",3],["PRT","EVS","Primary",3],
+    ["SET","Special Education","Student Support",4]];
+  var pools = {
+    PGT: classList(11,12,["A","B","C","D","E","F","G"]),
+    TGT: classList(6,10,["A","B","C","D","E"]),
+    PRT: classList(1,5,["A","B","C"]),
+    SET: classList(3,5,["D","E"])
+  };
+  var used = [], loads9 = {}, pool9 = [0,0,0,0,0,0,0,0,0], n = 0;
+  for(var key in pools) loads9[key] = [0,0,0,0,0,0,0,0,0];
+  for(var p=0;p<9;p++) used.push({});
+  var loads = [4,5,4,4,5,4,6];
+  for(var r=0;r<plan.length;r++){
+    for(var c=0;c<plan[r][3];c++){
+      var des = plan[r][0], id = schoolId + "-T" + pad(n+1);
+      s.teachers.push({schoolId:schoolId, teacherId:id, empCode:"EMP"+(1001+n), name:names[(n + (seed % names.length)) % names.length],
+        designation:des, subject:plan[r][1], department:plan[r][2], status:"Active"});
+      // choose the pattern that keeps the free-teacher pool even across periods
+      var list = patterns(des === "TGT" ? 4 : loads[n % loads.length]), best = null, bestScore = 1e9;
+      var load = loads9[des];
+      for(var i=0;i<list.length;i++){
+        var score = rnd() * 3, open = canTake(list[i]);
+        // spread classes evenly, and prefer days where free periods can take a proxy
+        for(var q=0;q<9;q++){
+          score += list[i][q] * load[q] + open[q] * (pool9[q] - 30) * 0.3;
+          if(list[i][q] && load[q] >= pools[des].length) score += 10000;   // no section left in that period
+        }
+        if(score < bestScore){ bestScore = score; best = list[i]; }
+      }
+      var gain = canTake(best);
+      for(var g=0;g<9;g++) pool9[g] += gain[g];
+      var pool = pools[des], mine = [];
+      while(mine.length < 3){
+        var pick = pool[Math.floor(rnd()*pool.length)];
+        if(mine.indexOf(pick) < 0) mine.push(pick);
+      }
+      var periods = {};
+      for(var k=0;k<9;k++){
+        var cls = "FREE";
+        if(best[k]){
+          var choices = mine.concat(pool);
+          var start = Math.floor(rnd()*3);
+          for(var j=0;j<choices.length;j++){
+            var x = choices[(j + start) % choices.length];
+            if(!used[k][x]){ cls = x; used[k][x] = true; load[k]++; break; }
+          }
+        }
+        periods[PERIODS[k]] = cls;
+      }
+      s.timetable.push({schoolId:schoolId, teacherId:id, day:"Default", periods:periods});
+      n++;
+    }
+  }
+  s.timetables["8"] = s.timetable;
+  s.timetables["6"] = s.timetable.map(function(row){
+    var p6 = {};
+    for(var pk=0;pk<9;pk++) p6[PERIODS[pk]] = pk < 6 ? row.periods[PERIODS[pk]] : "FREE";
+    return {schoolId:schoolId, teacherId:row.teacherId, day:row.day, periods:p6};
+  });
+  var byCls = {};
+  for(var ti=0;ti<s.timetable.length;ti++){
+    var ttRow0 = s.timetable[ti];
+    for(var pk=0;pk<9;pk++){
+      var cName = ttRow0.periods[PERIODS[pk]];
+      if(cName !== "FREE"){
+        if(!byCls[cName]) byCls[cName] = [];
+        if(byCls[cName].indexOf(ttRow0.teacherId) < 0) byCls[cName].push(ttRow0.teacherId);
+      }
+    }
+  }
+  var usedCT = {};
+  for(var cKey in byCls){
+    var listT = byCls[cKey], ctId = "", coId = "";
+    for(var x=0;x<listT.length;x++){ if(!usedCT[listT[x]]){ ctId = listT[x]; usedCT[ctId] = true; break; } }
+    if(!ctId && listT.length) ctId = listT[0];
+    for(var y=0;y<listT.length;y++){ if(listT[y] !== ctId){ coId = listT[y]; break; } }
+    if(ctId || coId) s.classTeachers[cKey] = {classTeacherId:ctId, coClassTeacherId:coId};
+  }
+  for(var cLocKey in byCls){
+    var pLoc = parseClass(cLocKey);
+    if(!pLoc) continue;
+    var gNum = +pLoc.grade, secIdx = Math.max(0, pLoc.section.charCodeAt(0) - 65);
+    var bldg = gNum >= 11 ? "Senior Wing" : gNum <= 5 ? "Primary Wing" : "Main Building";
+    var flNum = gNum <= 5 ? (gNum <= 2 ? 0 : 1) : gNum <= 10 ? (gNum <= 8 ? 1 : 2) : 2;
+    var flName = flNum === 0 ? "Ground Floor" : flNum === 1 ? "1st Floor" : "2nd Floor";
+    var rmNo = String((flNum * 100) + ((gNum % 5) * 10) + secIdx + 1);
+    if(flNum === 0) rmNo = "G-" + pad(((gNum - 1) * 3) + secIdx + 1);
+    s.classLocations[cLocKey] = {room:rmNo, floor:flName, building:bldg};
+  }
+  var sample = [[6,"CL"],[14,"ML"],[30,"Duty"]];
+  for(var a=0;a<sample.length;a++){
+    s.leaves.push({schoolId:schoolId, leaveId:schoolId+"-L"+a, teacherId:s.teachers[sample[a][0]].teacherId,
+      fromDate:todayStr(), toDate:todayStr(), type:sample[a][1], periods:PERIODS.slice(), remarks:"Sample entry"});
+  }
+  return s;
+}
+
+// ===================== STORAGE =====================
+function loadStore(){
+  try{
+    var raw = localStorage.getItem(KEY);
+    if(raw){
+      var data = JSON.parse(raw), clean = {current:data.current, schools:{}};
+      for(var id in data.schools) clean.schools[id] = cleanSchool(data.schools[id], id);
+      if(!clean.schools[clean.current]) clean.current = Object.keys(clean.schools)[0];
+      if(clean.current) return clean;
+    }
+  }catch(e){
+    // keep a copy of unreadable data before starting again
+    try{ localStorage.setItem(KEY+"_broken", localStorage.getItem(KEY)); }catch(e2){}
+  }
+  // one school per install, with its own id
+  var id = newId("SCH"), schools = {};
+  schools[id] = makeSchool(id,"My School",12345,true);
+  return {current:id, schools:schools};
+}
+function saveStore(){
+  if(cloudState){ schedulePush(); return; }   // logged in: data goes to the cloud
+  try{ localStorage.setItem(KEY, JSON.stringify(store)); storageOK = true; }
+  catch(e){ storageOK = false; }
+}
+
+// Validates data coming from storage or an imported file. Bad rows are dropped.
+function cleanSchool(raw, schoolId){
+  if(!raw || !Array.isArray(raw.teachers)) throw new Error("File has no teachers list.");
+  var apRaw = +raw.activePeriods;
+  var mode = raw.scheduleMode === "6" ? "6" : "8";
+  var cr = /^(auto|1-5|6-10|6-12|1-10|1-12|\d{1,2}-\d{1,2})$/.test(String(raw.classRange || "")) ? String(raw.classRange) : "auto";
+  var s = {schoolId:schoolId, name:String(raw.name || "School"), preparedBy:String(raw.preparedBy || ""),
+    activePeriods:(apRaw >= 6 && apRaw <= 9) ? apRaw : 0, scheduleMode:mode, classRange:cr,
+    teachers:[], timetable:[], timetables:{"8":[], "6":[]}, leaves:[], arrangements:{}, classTeachers:{}, classLocations:{}};
+  var ids = {}, i, p;
+  for(i=0;i<raw.teachers.length;i++){
+    var t = raw.teachers[i];
+    if(!t) continue;
+    var id = String(t.teacherId || "").trim(), nm = String(t.name || "").trim();
+    if(!/^[A-Za-z0-9_.-]+$/.test(id) || !nm || ids["#"+id]) continue;
+    ids["#"+id] = true;
+    var des = String(t.designation || "").trim().toUpperCase();
+    s.teachers.push({schoolId:schoolId, teacherId:id, empCode:String(t.empCode || "").trim(), name:nm,
+      designation:DESIG.indexOf(des) >= 0 ? des : "TGT", subject:String(t.subject || "").trim(),
+      department:String(t.department || "").trim(),
+      status:String(t.status || "").trim().toLowerCase() === "inactive" ? "Inactive" : "Active"});
+  }
+  function cleanTTList(rawList){
+    var out = [], seen = {}, idx, q;
+    rawList = rawList || [];
+    for(idx=0;idx<rawList.length;idx++){
+      var row = rawList[idx];
+      if(!row || !ids["#"+row.teacherId]) continue;
+      var day = row.day || "Default";
+      if(day !== "Default" && DAYS.indexOf(day) < 0) continue;
+      var periods = {};
+      for(q=0;q<9;q++) periods[PERIODS[q]] = normClass(row.periods ? row.periods[PERIODS[q]] : row[PERIODS[q]]);
+      var rec = {schoolId:schoolId, teacherId:String(row.teacherId), day:day, periods:periods};
+      var k = rec.teacherId + "|" + day;
+      if(seen[k] === undefined){ seen[k] = out.length; out.push(rec); }
+      else out[seen[k]] = rec;
+    }
+    return out;
+  }
+  var rawTTs = raw.timetables || {};
+  s.timetables["8"] = cleanTTList(rawTTs["8"] || (s.scheduleMode === "8" ? raw.timetable : []));
+  s.timetables["6"] = cleanTTList(rawTTs["6"] || (s.scheduleMode === "6" ? raw.timetable : []));
+  if(!s.timetables["6"].length && s.timetables["8"].length){
+    s.timetables["6"] = s.timetables["8"].map(function(row){
+      var p6 = {};
+      for(var q=0;q<9;q++) p6[PERIODS[q]] = q < 6 ? row.periods[PERIODS[q]] : "FREE";
+      return {schoolId:schoolId, teacherId:row.teacherId, day:row.day, periods:p6};
+    });
+  }
+  if(!s.timetables["8"].length && s.timetables["6"].length){
+    s.timetables["8"] = s.timetables["6"].map(function(row){
+      var p8 = {};
+      for(var q=0;q<9;q++) p8[PERIODS[q]] = row.periods[PERIODS[q]];
+      return {schoolId:schoolId, teacherId:row.teacherId, day:row.day, periods:p8};
+    });
+  }
+  s.timetable = s.timetables[s.scheduleMode];
+  var lv = raw.leaves || [];
+  for(i=0;i<lv.length;i++){
+    var l = lv[i];
+    if(!l || !ids["#"+l.teacherId] || !validDate(l.fromDate)) continue;
+    var to = validDate(l.toDate) ? l.toDate : l.fromDate;
+    if(to < l.fromDate) continue;
+    var list = Array.isArray(l.periods) ? l.periods : String(l.periods || "").split(/[\s;|,]+/);
+    var good = PERIODS.filter(function(x){ return list.indexOf(x) >= 0; });
+    s.leaves.push({schoolId:schoolId, leaveId:/^[A-Za-z0-9_.-]+$/.test(l.leaveId || "") ? l.leaveId : newId("L"),
+      teacherId:String(l.teacherId), fromDate:l.fromDate, toDate:to,
+      type:LEAVE_TYPES.indexOf(l.type) >= 0 ? l.type : "CL",
+      periods:good.length ? good : PERIODS.slice(), remarks:String(l.remarks || "")});
+  }
+  var ar = raw.arrangements || {};
+  for(var date in ar){
+    if(!validDate(date) || !Array.isArray(ar[date])) continue;
+    s.arrangements[date] = ar[date].filter(function(a){
+      return a && PERIODS.indexOf(a.period) >= 0 && ids["#"+a.absentId];
+    }).map(function(a){
+      return {schoolId:schoolId, period:a.period, absentId:String(a.absentId), cls:normClass(a.cls),
+        subId:ids["#"+a.subId] ? String(a.subId) : null, tag:String(a.tag || "UNFILLED"),
+        mergedWith:a.mergedWith ? String(a.mergedWith) : "", manual:!!a.manual};
+    });
+  }
+  var ct = raw.classTeachers || {};
+  for(var clsKey in ct){
+    var nk = normClass(clsKey), recCT = ct[clsKey];
+    if(nk === "FREE" || !recCT) continue;
+    var ctId = ids["#"+recCT.classTeacherId] ? String(recCT.classTeacherId) : "";
+    var coId = ids["#"+recCT.coClassTeacherId] ? String(recCT.coClassTeacherId) : "";
+    if(coId === ctId) coId = "";
+    if(ctId || coId) s.classTeachers[nk] = {classTeacherId:ctId, coClassTeacherId:coId};
+  }
+  var cl = raw.classLocations || {};
+  for(var clKey in cl){
+    var nck = normClass(clKey), recCL = cl[clKey];
+    if(nck === "FREE" || !recCL || typeof recCL !== "object") continue;
+    var rm = String(recCL.room || "").trim();
+    var fl = String(recCL.floor || "").trim();
+    var bd = String(recCL.building || "").trim();
+    if(rm || fl || bd) s.classLocations[nck] = {room:rm, floor:fl, building:bd};
+  }
+  return s;
+}
+
+// ===================== TIMETABLE + LEAVE LOOKUPS =====================
+function ttRow(s, teacherId, day){
+  for(var i=0;i<s.timetable.length;i++){
+    if(s.timetable[i].teacherId === teacherId && s.timetable[i].day === day) return s.timetable[i];
+  }
+  return null;
+}
+// Proxies each teacher did in the 30 days before this date
+function pastProxies(s, date){
+  var p = date.split("-"), d = new Date(+p[0], p[1]-1, p[2]-30), count = {};
+  var from = d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  for(var day in s.arrangements){
+    if(day < from || day >= date) continue;
+    for(var i=0;i<s.arrangements[day].length;i++){
+      var id = s.arrangements[day][i].subId;
+      if(id) count[id] = (count[id] || 0) + 1;
+    }
+  }
+  return count;
+}
+function activePeriods(s){
+  if(s.scheduleMode === "6") return PERIODS.slice(0, 6);
+  if(s.activePeriods >= 6 && s.activePeriods <= 9) return PERIODS.slice(0, s.activePeriods);
+  var maxIdx = -1, i, p;
+  for(i=0;i<s.timetable.length;i++){
+    for(p=0;p<9;p++){
+      if(normClass(s.timetable[i].periods[PERIODS[p]]) !== "FREE" && p > maxIdx) maxIdx = p;
+    }
+  }
+  if(maxIdx >= 0 && maxIdx <= 5) return PERIODS.slice(0, 6);
+  return PERIODS.slice();
+}
+function switchScheduleMode(s, mode){
+  var next = mode === "6" ? "6" : "8";
+  if(!s.timetables) s.timetables = {"8":s.timetable || [], "6":[]};
+  s.timetables[s.scheduleMode || "8"] = s.timetable;
+  s.scheduleMode = next;
+  if(!s.timetables[next]) s.timetables[next] = [];
+  s.timetable = s.timetables[next];
+}
+function classRangeBounds(s){
+  if(!s.classRange || s.classRange === "auto") return null;
+  var m = /^(\d{1,2})-(\d{1,2})$/.exec(s.classRange);
+  return m ? {min:+m[1], max:+m[2]} : null;
+}
+function inClassRange(s, cls){
+  var b = classRangeBounds(s);
+  if(!b) return true;
+  var p = parseClass(cls);
+  if(!p) return true;
+  var g = +p.grade;
+  return g >= b.min && g <= b.max;
+}
+// Everything the engine needs for one date, built once
+function dayContext(s, date){
+  var ctx = {date:date, day:dayName(date), periods:activePeriods(s), active:[], byId:{}, classes:{}, leave:{}, leaveType:{}, past:pastProxies(s,date), classLocations:(s.classLocations || {})};
+  var rows = {}, i, p;
+  for(i=0;i<s.timetable.length;i++){
+    var r = s.timetable[i];
+    if(r.day === ctx.day) rows[r.teacherId] = r;
+    else if(r.day === "Default" && !rows[r.teacherId]) rows[r.teacherId] = r;
+  }
+  for(i=0;i<s.teachers.length;i++){
+    var t = s.teachers[i];
+    ctx.byId[t.teacherId] = t;
+    var row = rows[t.teacherId], cl = {};
+    for(p=0;p<9;p++) cl[PERIODS[p]] = row ? normClass(row.periods[PERIODS[p]]) : "FREE";
+    ctx.classes[t.teacherId] = cl;
+    ctx.leave[t.teacherId] = {};
+    if(t.status === "Active") ctx.active.push(t);
+  }
+  for(i=0;i<s.leaves.length;i++){
+    var l = s.leaves[i];
+    if(date < l.fromDate || date > l.toDate || !ctx.leave[l.teacherId]) continue;
+    for(p=0;p<l.periods.length;p++) ctx.leave[l.teacherId][l.periods[p]] = true;
+    ctx.leaveType[l.teacherId] = l.type;
+  }
+  return ctx;
+}
+// All class slots that need a substitute on this date
+function neededSlots(ctx){
+  var out = [], ps = ctx.periods || PERIODS;
+  for(var p=0;p<ps.length;p++){
+    for(var i=0;i<ctx.active.length;i++){
+      var id = ctx.active[i].teacherId, P = ps[p];
+      if(ctx.leave[id][P] && ctx.classes[id][P] !== "FREE") out.push({period:P, absentId:id, cls:ctx.classes[id][P]});
+    }
+  }
+  return out;
+}
+function slotKey(a){ return a.period + "|" + a.absentId; }
+
+// ===================== ALLOCATION ENGINE =====================
+function isProxyAt(list, teacherId, period){
+  for(var i=0;i<list.length;i++){
+    if(list[i].subId === teacherId && list[i].period === period) return true;
+  }
+  return false;
+}
+// zero-clash check: active, present, no regular class, no other proxy
+function isFree(ctx, list, id, period){
+  var t = ctx.byId[id];
+  return !!t && t.status === "Active" && !ctx.leave[id][period] && ctx.classes[id][period] === "FREE" && !isProxyAt(list, id, period);
+}
+function teaches(ctx, list, id, period){
+  if(ctx.leave[id][period]) return false;
+  return ctx.classes[id][period] !== "FREE" || isProxyAt(list, id, period);
+}
+// length of the teaching run through "period" if the teacher takes it
+function streakWith(ctx, list, id, period){
+  var ps = ctx.periods || PERIODS, at = ps.indexOf(period), run = 1, i;
+  if(at < 0) return 1;
+  for(i=at-1; i>=0 && teaches(ctx,list,id,ps[i]); i--) run++;
+  for(i=at+1; i<ps.length && teaches(ctx,list,id,ps[i]); i++) run++;
+  return run;
+}
+// periods the teacher will have today if given this one
+function loadWith(ctx, list, id, period){
+  var ps = ctx.periods || PERIODS, n = 1;
+  for(var p=0;p<ps.length;p++){ if(ps[p] !== period && teaches(ctx,list,id,ps[p])) n++; }
+  return n;
+}
+function eligible(ctx, list, slot){
+  var out = [];
+  for(var i=0;i<ctx.active.length;i++){
+    var id = ctx.active[i].teacherId;
+    if(isFree(ctx,list,id,slot.period) && streakWith(ctx,list,id,slot.period) <= 2 && loadWith(ctx,list,id,slot.period) <= MAX_PERIODS) out.push(id);
+  }
+  return out;
+}
+function matchTier(ctx, id, slot){
+  var ps = ctx.periods || PERIODS;
+  var a = (ctx.byId[slot.absentId] && ctx.byId[slot.absentId].subject || "").trim().toLowerCase();
+  var b = (ctx.byId[id] && ctx.byId[id].subject || "").trim().toLowerCase();
+  if(a && b === a) return 1;
+  for(var p=0;p<ps.length;p++){ if(ctx.classes[id][ps[p]] === slot.cls) return 2; }
+  return 3;
+}
+function tierTag(tier){ return tier === 1 ? "Same Subject" : tier === 2 ? "Same Class" : "Free Teacher"; }
+// 0 = right level for this class; bigger number = used only if nobody better is eligible
+function levelRank(des, cls){
+  var g = +gradeOf(cls);
+  if(!g) return 0;
+  var map = g >= 11 ? {PGT:0, TGT:1, SET:2, PRT:3} : g >= 6 ? {TGT:0, PGT:0, SET:1, PRT:2} : {PRT:0, SET:1, TGT:2, PGT:3};
+  return map[des] === undefined ? 3 : map[des];
+}
+// sort order: level, tier, fewer proxies today, fewer in last 30 days, more rest, lighter day
+function rankKey(ctx, list, id, slot){
+  var ps = ctx.periods || PERIODS, at = ps.indexOf(slot.period), proxies = 0, neighbours = 0, load = 0, i;
+  for(i=0;i<list.length;i++){ if(list[i].subId === id) proxies++; }
+  if(at > 0 && teaches(ctx,list,id,ps[at-1])) neighbours++;
+  if(at >= 0 && at < ps.length-1 && teaches(ctx,list,id,ps[at+1])) neighbours++;
+  for(i=0;i<ps.length;i++){ if(teaches(ctx,list,id,ps[i])) load++; }
+  return [levelRank(ctx.byId[id].designation,slot.cls), matchTier(ctx,id,slot), proxies, ctx.past[id] || 0, neighbours, load];
+}
+function bestOf(ctx, list, slot, ids){
+  var best = null, bestKey = null;
+  for(var i=0;i<ids.length;i++){
+    var k = rankKey(ctx,list,ids[i],slot), better = best === null;
+    for(var j=0; !better && j<k.length; j++){
+      if(k[j] < bestKey[j]) better = true;
+      else if(k[j] > bestKey[j]) break;
+    }
+    if(better){ best = ids[i]; bestKey = k; }
+  }
+  return best;
+}
+function give(ctx, slot, id){ slot.subId = id; slot.tag = tierTag(matchTier(ctx,id,slot)); }
+
+// Move one earlier proxy so a stuck slot can be filled without any fallback
+function tryRepair(ctx, list, target){
+  for(var i=0;i<list.length;i++){
+    var other = list[i];
+    if(other === target || other.manual || other.pinned || !other.subId || other.mergedWith) continue;
+    var mover = other.subId, oldTag = other.tag;
+    other.subId = null;
+    if(eligible(ctx,list,target).indexOf(mover) >= 0){
+      give(ctx,target,mover);
+      var rest = eligible(ctx,list,other);
+      if(rest.length){ give(ctx,other,bestOf(ctx,list,other,rest)); return true; }
+      target.subId = null; target.tag = "UNFILLED";
+    }
+    other.subId = mover; other.tag = oldTag;
+  }
+  return false;
+}
+// Reads 10TH C, 10C, 10-C, 10 (C), CLASS 10 SEC C, X C  ->  {grade:"10", section:"C"}
+var ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
+function parseClass(cls){
+  var t = normClass(cls);
+  if(t.indexOf("+") >= 0) return null;                       // already a merged name
+  t = t.replace(/\b(CLASS|SECTION|SEC)\b/g," ").replace(/[().\-_\/]/g," ").replace(/\s+/g," ").trim();
+  var m = /^(\d{1,2}) ?(?:ST|ND|RD|TH)? ?([A-Z])$/.exec(t), grade = 0;
+  if(m) grade = +m[1];
+  else{
+    m = /^([IVX]+)(?: ?(?:ST|ND|RD|TH))? ([A-Z])$/.exec(t); // roman needs a space before section
+    if(m) grade = ROMAN.indexOf(m[1]) + 1;
+  }
+  return grade >= 1 && grade <= 12 ? {grade:String(grade), section:m[2]} : null;
+}
+function gradeOf(cls){ var c = parseClass(cls); return c ? c.grade : null; }
+function sameSection(a, b){
+  var x = parseClass(a), y = parseClass(b);
+  return x && y ? x.grade === y.grade && x.section === y.section : a === b;
+}
+function classLocationInfo(s, cls){
+  var key = normClass(cls);
+  if(!s || !s.classLocations || key === "FREE") return {room:"", floor:"", building:""};
+  if(s.classLocations[key]) return s.classLocations[key];
+  for(var k in s.classLocations){
+    if(sameSection(k, key)) return s.classLocations[k];
+  }
+  return {room:"", floor:"", building:""};
+}
+function locationText(s, cls, compact){
+  var loc = classLocationInfo(s, cls), parts = [];
+  if(loc.room) parts.push((compact ? "Rm " : "Room ") + loc.room);
+  if(loc.floor) parts.push(loc.floor);
+  if(loc.building) parts.push(loc.building);
+  return parts.join(" · ");
+}
+function parseFloorNum(fl){
+  var t = String(fl || "").trim().toLowerCase();
+  if(!t) return null;
+  if(/^(g|gf|ground|0)/.test(t)) return 0;
+  if(/^(b|basement)/.test(t)) return -1;
+  var m = /(\d+)/.exec(t);
+  return m ? +m[1] : null;
+}
+function mergeLocationScore(ctx, targetCls, candCls){
+  var holder = {classLocations: (ctx && ctx.classLocations) || {}};
+  var a = classLocationInfo(holder, targetCls), b = classLocationInfo(holder, candCls);
+  var bA = (a.building || "").trim().toLowerCase(), bB = (b.building || "").trim().toLowerCase();
+  var fA = (a.floor || "").trim().toLowerCase(), fB = (b.floor || "").trim().toLowerCase();
+  var nA = parseFloorNum(a.floor), nB = parseFloorNum(b.floor);
+  var sameFloor = (fA && fB) && (fA === fB || (nA !== null && nB !== null && nA === nB));
+  var floorDist = sameFloor ? 0 : (nA !== null && nB !== null ? Math.abs(nA - nB) : 99);
+  var sameBldg = bA && bB && bA === bB;
+  var diffBldg = bA && bB && bA !== bB;
+  var locRank = 3, locMatch = "";
+  if(sameBldg && sameFloor){ locRank = 0; locMatch = "Same Bldg & Floor"; }
+  else if(sameBldg && floorDist === 1){ locRank = 1; locMatch = "Same Bldg · Nearby Floor"; }
+  else if(sameBldg){ locRank = 2; locMatch = "Same Bldg" + (fA && fB ? " · Diff Floor" : ""); }
+  else if(!bA && !bB && sameFloor){ locRank = 0; locMatch = "Same Floor"; }
+  else if(!bA && !bB && floorDist === 1){ locRank = 1; locMatch = "Nearby Floor"; }
+  else if(diffBldg && sameFloor){ locRank = 4; locMatch = "Diff Bldg · Same Floor"; }
+  else if(diffBldg){ locRank = 5; locMatch = "Diff Bldg"; }
+  return {locRank:locRank, floorDist:floorDist, locMatch:locMatch, locText:locationText(holder, candCls, true)};
+}
+// Teachers who are with another section of the same grade in this period
+function mergeChoices(ctx, list, slot){
+  var out = [], g = gradeOf(slot.cls), P = slot.period, i;
+  if(!g) return out;
+  var otherList = list.filter(function(x){ return x !== slot; });
+  for(i=0;i<ctx.active.length;i++){
+    var id = ctx.active[i].teacherId;
+    if(ctx.leave[id][P] || isProxyAt(otherList, id, P)) continue;
+    var cls = ctx.classes[id][P];
+    if(sameSection(cls,slot.cls) || gradeOf(cls) !== g) continue;
+    if(streakWith(ctx,otherList,id,P) <= 2){
+      var sc = mergeLocationScore(ctx, slot.cls, cls);
+      out.push({id:id, cls:cls, locRank:sc.locRank, floorDist:sc.floorDist, locMatch:sc.locMatch, locText:sc.locText});
+    }
+  }
+  out.sort(function(a,b){ return (a.locRank - b.locRank) || (a.floorDist - b.floorDist); });
+  return out;
+}
+// would taking this slot make a merged period part of a 3-in-a-row run?
+function stretchesMerge(ctx, list, id, slot){
+  var bad = false;
+  slot.subId = id;
+  for(var i=0;i<list.length;i++){
+    if(list[i].mergedWith && list[i].subId === id && streakWith(ctx,list,id,list[i].period) > 2) bad = true;
+  }
+  slot.subId = null;
+  return bad;
+}
+function baseLoad(ctx, id){
+  var ps = ctx.periods || PERIODS, n = 0;
+  for(var p=0;p<ps.length;p++){ if(ctx.classes[id][ps[p]] !== "FREE") n++; }
+  return n;
+}
+function threeConsecFallback(ctx, list, slot){
+  var three = [];
+  for(var i=0;i<ctx.active.length;i++){
+    var id = ctx.active[i].teacherId;
+    var cap = baseLoad(ctx,id) > MAX_PERIODS ? baseLoad(ctx,id) + 1 : MAX_PERIODS;
+    if(isFree(ctx,list,id,slot.period) && streakWith(ctx,list,id,slot.period) === 3 && loadWith(ctx,list,id,slot.period) <= cap && !stretchesMerge(ctx,list,id,slot)) three.push(id);
+  }
+  if(three.length){ slot.subId = bestOf(ctx,list,slot,three); slot.tag = "3-Consec Fallback"; }
+}
+function mergeFallback(ctx, list, slot){
+  var merges = mergeChoices(ctx,list,slot);
+  if(!merges.length) return;
+  var minRank = merges[0].locRank;
+  var top = merges.filter(function(m){ return m.locRank === minRank; });
+  var best = bestOf(ctx,list,slot,top.map(function(m){ return m.id; }));
+  for(var i=0;i<top.length;i++){
+    if(top[i].id === best){ slot.subId = best; slot.mergedWith = top[i].cls; slot.tag = "Class Merged - Worst Case"; break; }
+  }
+}
+// last resort: a 6th period (or +1 for teachers already at 6+ regular periods); relaxes streak to 3 only if none at <=2
+function extraPeriodFallback(ctx, list, slot){
+  var ids = [], ids3 = [];
+  for(var i=0;i<ctx.active.length;i++){
+    var id = ctx.active[i].teacherId;
+    if(!isFree(ctx,list,id,slot.period)) continue;
+    var cap = Math.max(MAX_PERIODS, baseLoad(ctx,id)) + 1;
+    if(loadWith(ctx,list,id,slot.period) !== cap) continue;
+    var st = streakWith(ctx,list,id,slot.period);
+    if(st <= 2) ids.push(id);
+    else if(st === 3 && !stretchesMerge(ctx,list,id,slot)) ids3.push(id);
+  }
+  var pick = ids.length ? ids : ids3;
+  if(pick.length){ slot.subId = bestOf(ctx,list,slot,pick); slot.tag = EXTRA_TAG; }
+}
+function classTeacherInfo(s, cls){
+  var key = normClass(cls);
+  return (s.classTeachers && s.classTeachers[key]) || {classTeacherId:"", coClassTeacherId:""};
+}
+function isClassTeacherOfAnother(s, teacherId, cls){
+  if(!s.classTeachers) return false;
+  var key = normClass(cls);
+  for(var k in s.classTeachers){
+    if(k !== key && s.classTeachers[k] && s.classTeachers[k].classTeacherId === teacherId) return true;
+  }
+  return false;
+}
+function teachesClass(ctx, id, cls){
+  var ps = ctx.periods || PERIODS;
+  for(var p=0;p<ps.length;p++){ if(ctx.classes[id][ps[p]] === cls) return true; }
+  return false;
+}
+// MRV: always fill the slot with the fewest eligible teachers first
+function allocate(s, date){
+  var ctx = dayContext(s, date);
+  var old = {}, saved = s.arrangements[date] || [], i;
+  for(i=0;i<saved.length;i++){ if(saved[i].manual) old[slotKey(saved[i])] = saved[i]; }
+  var list = neededSlots(ctx).map(function(n){
+    var keep = old[slotKey(n)];
+    if(keep && keep.cls === n.cls) return keep;   // manual choices are locked
+    return {schoolId:s.schoolId, period:n.period, absentId:n.absentId, cls:n.cls, subId:null, tag:"UNFILLED", mergedWith:"", manual:false};
+  });
+  for(i=0;i<list.length;i++){
+    var m = list[i];
+    if(!m.manual || !m.mergedWith || !m.subId) continue;
+    for(var j=0;j<list.length;j++){
+      var base = list[j], was = null;
+      if(base.manual || base.period !== m.period) continue;
+      for(var k=0;k<saved.length;k++){ if(slotKey(saved[k]) === slotKey(base)) was = saved[k]; }
+      if(was && was.subId === m.subId && !was.mergedWith && was.cls === base.cls){
+        base.subId = was.subId; base.tag = was.tag; base.pinned = true;
+      }
+    }
+  }
+  var pending = list.filter(function(a){ return !a.manual && !a.pinned; }), stuck = [];
+  // P1-only safe priority chain when a class's Class Teacher is absent
+  var p1Pending = [];
+  for(i=0;i<pending.length;i++){
+    var sl = pending[i];
+    if(sl.period !== "P1") continue;
+    var ct = classTeacherInfo(s, sl.cls);
+    if(ct.classTeacherId && ct.classTeacherId === sl.absentId) p1Pending.push(sl);
+  }
+  for(i=0;i<p1Pending.length;i++){
+    var slA = p1Pending[i], coId = classTeacherInfo(s, slA.cls).coClassTeacherId;
+    if(coId && eligible(ctx,list,slA).indexOf(coId) >= 0){
+      slA.subId = coId; slA.tag = "Co-Class Teacher (P1)";
+      pending.splice(pending.indexOf(slA), 1);
+    }
+  }
+  for(i=0;i<p1Pending.length;i++){
+    var slB = p1Pending[i];
+    if(slB.subId) continue;
+    var candB = eligible(ctx,list,slB).filter(function(id){
+      return teachesClass(ctx,id,slB.cls) && !isClassTeacherOfAnother(s,id,slB.cls);
+    });
+    if(candB.length){
+      slB.subId = bestOf(ctx,list,slB,candB);
+      slB.tag = "Class Subject Teacher (P1)";
+      pending.splice(pending.indexOf(slB), 1);
+    }
+  }
+  while(pending.length){
+    var pickAt = 0, pickIds = null;
+    for(i=0;i<pending.length;i++){
+      var ids = eligible(ctx,list,pending[i]);
+      if(pickIds === null || ids.length < pickIds.length){ pickAt = i; pickIds = ids; }
+    }
+    var slot = pending.splice(pickAt,1)[0];
+    if(pickIds.length) give(ctx,slot,bestOf(ctx,list,slot,pickIds));
+    else stuck.push(slot);
+  }
+  var worst = [];
+  for(i=0;i<stuck.length;i++){ if(!tryRepair(ctx,list,stuck[i])) worst.push(stuck[i]); }
+  for(i=0;i<worst.length;i++) threeConsecFallback(ctx,list,worst[i]);
+  for(i=0;i<worst.length;i++){ if(!worst[i].subId) mergeFallback(ctx,list,worst[i]); }
+  for(i=0;i<worst.length;i++){ if(!worst[i].subId) extraPeriodFallback(ctx,list,worst[i]); }
+  for(i=0;i<list.length;i++) delete list[i].pinned;
+  s.arrangements[date] = list;
+  return list;
+}
+// After any edit/delete: drop slots no longer needed and clear substitutes who now clash
+function reconcile(s){
+  for(var date in s.arrangements){
+    var ctx = dayContext(s,date), need = {}, i;
+    var slots = neededSlots(ctx);
+    for(i=0;i<slots.length;i++) need[slotKey(slots[i])] = slots[i].cls;
+    var list = s.arrangements[date].filter(function(a){ return need[slotKey(a)] === a.cls; });
+    var kept = [];
+    // normal proxies first, merged ones after, so merges are checked against them
+    var rank = function(a){ return a.mergedWith ? 2 : (a.manual || a.tag === "3-Consec Fallback" || a.tag === EXTRA_TAG) ? 1 : 0; };
+    var order = list.slice().sort(function(a,b){ return rank(a) - rank(b); });
+    for(i=0;i<order.length;i++){
+      var a = order[i];
+      if(a.subId){
+        var ok;
+        if(a.mergedWith){
+          ok = mergeChoices(ctx,kept.concat([a]),a).some(function(m){ return m.id === a.subId && m.cls === a.mergedWith; });
+        }else{
+          ok = isFree(ctx,kept,a.subId,a.period);
+          if(ok && !a.manual){
+            var run = streakWith(ctx,kept,a.subId,a.period);
+            var bl = baseLoad(ctx,a.subId);
+            var maxL = a.tag === EXTRA_TAG ? Math.max(MAX_PERIODS, bl) + 1 : (a.tag === "3-Consec Fallback" && bl > MAX_PERIODS ? bl + 1 : MAX_PERIODS);
+            ok = (a.tag === "3-Consec Fallback" || a.tag === EXTRA_TAG) ? run <= 3 : run <= 2;
+            ok = ok && loadWith(ctx,kept,a.subId,a.period) <= maxL;
+          }
+          if(ok && !a.manual && a.tag !== "3-Consec Fallback" && a.tag !== EXTRA_TAG && a.tag !== "Co-Class Teacher (P1)" && a.tag !== "Class Subject Teacher (P1)") a.tag = tierTag(matchTier(ctx,a.subId,a));
+        }
+        if(!ok){ a.subId = null; a.tag = "UNFILLED"; a.mergedWith = ""; a.manual = false; }
+      }
+      kept.push(a);
+    }
+    list.sort(function(a,b){ return a.period.localeCompare(b.period); });
+    if(list.length) s.arrangements[date] = list;
+    else delete s.arrangements[date];
+  }
+}
+function commit(msg){
+  reconcile(school()); saveStore(); render();
+  if(msg) toast(msg);
+}
+
+// ===================== MODAL =====================
+function openModal(html, wide){ $("modalBox").className = wide ? "wide" : ""; $("modalBox").innerHTML = html; $("modal").classList.add("show"); }
+var renderLater = false;   // remote data arrived while a form was open
+function closeModal(){ $("modal").classList.remove("show"); $("modalBox").className = ""; $("modalBox").innerHTML = ""; if(renderLater){ renderLater = false; render(); } }
+function ask(question, onYes){
+  openModal("<h2>Please confirm</h2><p>"+esc(question)+"</p><div class='row'><button class='primary' id='yesBtn'>Yes, continue</button><button data-act='close'>Cancel</button></div>");
+  $("yesBtn").onclick = function(){ closeModal(); onYes(); };
+}
+
+// ===================== SCREENS =====================
+function badgeColor(tag){
+  if(tag === "Same Subject" || tag === "Co-Class Teacher (P1)") return "green";
+  if(tag === "Same Class" || tag === "Free Teacher" || tag === "Class Subject Teacher (P1)") return "blue";
+  if(tag === "UNFILLED" || tag === "PENDING" || tag.indexOf("Merged") >= 0) return "red";
+  return "amber";
+}
+function badge(text, color){ return "<span class='badge "+(color || badgeColor(text))+"'>"+esc(text)+"</span>"; }
+
+// current rows for a date: saved ones, plus "PENDING" for new absences
+function dayRows(s, date){
+  var ctx = dayContext(s,date), map = {}, saved = s.arrangements[date] || [], i;
+  for(i=0;i<saved.length;i++) map[slotKey(saved[i])] = saved[i];
+  var rows = neededSlots(ctx).map(function(n){
+    return map[slotKey(n)] || {period:n.period, absentId:n.absentId, cls:n.cls, subId:null, tag:"PENDING", mergedWith:""};
+  });
+  var absent = ctx.active.filter(function(t){ return Object.keys(ctx.leave[t.teacherId]).length > 0; });
+  return {ctx:ctx, rows:rows, absent:absent};
+}
+function counts(rows){
+  var c = {total:rows.length, filled:0, fallback:0, open:0};
+  for(var i=0;i<rows.length;i++){
+    if(rows[i].subId) c.filled++; else c.open++;
+    if(rows[i].subId && (rows[i].tag.indexOf("Consec") >= 0 || rows[i].tag.indexOf("Merged") >= 0 || rows[i].tag === EXTRA_TAG)) c.fallback++;
+  }
+  return c;
+}
+function classText(a){ return a.mergedWith ? a.cls + " + " + a.mergedWith : a.cls; }
+
+// Why a slot is still open, counted over all active teachers
+function openReason(ctx, rows, a){
+  var onLeave = 0, own = 0, proxy = 0, limit = [], full = 0, ok = 0;
+  for(var i=0;i<ctx.active.length;i++){
+    var id = ctx.active[i].teacherId;
+    if(ctx.leave[id][a.period]) onLeave++;
+    else if(ctx.classes[id][a.period] !== "FREE") own++;
+    else if(isProxyAt(rows,id,a.period)) proxy++;
+    else if(streakWith(ctx,rows,id,a.period) > 2) limit.push(streakWith(ctx,rows,id,a.period));
+    else if(loadWith(ctx,rows,id,a.period) > MAX_PERIODS) full++;
+    else ok++;
+  }
+  var start = a.manual ? "Left empty by admin. " : a.tag === "PENDING" ? "Not generated yet. " : "";
+  if(ok) return start + ok + " teacher(s) eligible: tap Generate or Change.";
+  var text = start + "No teacher within the limits. Already at "+MAX_PERIODS+"+ periods: "+full+". Own class: "+own+", already proxy: "+proxy+", on leave: "+onLeave+", blocked by consecutive limit: "+limit.length+".";
+  var three = limit.filter(function(n){ return n === 3; }).length;
+  if(three) text += " "+three+" could take it as 3-in-a-row.";
+  if(!mergeChoices(ctx,rows,a).length) text += " No same-grade merge possible.";
+  return text;
+}
+function viewDashboard(){
+  var s = school(), d = dayRows(s,selDate), c = counts(d.rows), i;
+  var h = "<div class='card'><div class='row'><label>Arrangement date<input type='date' id='dateInput' value='"+selDate+"'></label>"+
+    "<button class='primary' data-act='generate' "+(c.total ? "" : "disabled")+">Generate arrangement</button>"+
+    "<button data-act='clearArr' "+(s.arrangements[selDate] ? "" : "disabled")+">Clear</button></div>"+
+    "<p class='mute'>"+esc(d.ctx.day)+", "+niceDate(selDate)+(d.ctx.day === "Sunday" ? " · Note: this is a Sunday" : "")+"</p></div>";
+  // one summary card
+  var msg = !d.absent.length ? "No teacher is on leave" : !c.total ? "No classes need a substitute" :
+    c.open ? c.open+" of "+c.total+" classes still need a substitute" : "All "+c.total+" classes are covered ✓";
+  h += "<div class='card summary "+(c.open ? "warn" : "ok")+"'><b>"+msg+"</b><div class='bar'><i style='width:"+(c.total ? Math.round(c.filled*100/c.total) : 0)+"%'></i></div>"+
+    "<span>Absent teachers: <b>"+d.absent.length+"</b></span><span>Covered: <b>"+c.filled+" / "+c.total+"</b></span><span>Worst-case: <b>"+c.fallback+"</b></span></div>";
+
+  // register style grid, same layout as the printed sheet
+  var cells = {};
+  for(i=0;i<d.rows.length;i++) cells[slotKey(d.rows[i])] = d.rows[i];
+  var absent = d.absent.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+  h += "<div class='card sheet'><div class='title'>"+esc(s.name)+"<span>LEAVE ARRANGEMENT · "+niceDate(selDate)+"</span></div>";
+  if(!absent.length) h += "<p class='mute'>Add a leave in the Leave Register tab.</p></div>";
+  else{
+    h += "<p class='mute'>Swipe sideways for all periods. Tap any box to change the substitute.<br>"+
+      "<span class='key'></span>Assigned <span class='key worst'></span>Worst-case <span class='key none'></span>Not assigned</p>"+
+      "<div class='scroll'><table class='grid9'><tr><th class='c1'>S.N.</th><th class='c2'>On leave</th>";
+    for(var p=0;p<9;p++) h += "<th>"+PERIODS[p]+"</th>";
+    h += "</tr>";
+    for(i=0;i<absent.length;i++){
+      var t = absent[i];
+      h += "<tr><td class='c1'>"+(i+1)+"</td><td class='c2'><b>"+esc(t.name)+"</b><br><span class='mute'>"+esc(d.ctx.leaveType[t.teacherId]+" · "+t.subject)+"</span></td>";
+      for(var q=0;q<9;q++){
+        var a = cells[PERIODS[q]+"|"+t.teacherId];
+        if(!a){ h += "<td></td>"; continue; }
+        var sub = a.subId ? d.ctx.byId[a.subId] : null;
+        var look = !sub ? "none" : (a.tag.indexOf("Consec") >= 0 || a.tag === EXTRA_TAG || a.mergedWith) ? "worst" : "";
+        var note = !sub ? "" : a.mergedWith ? "Merged" : a.tag.indexOf("Consec") >= 0 ? "3rd in row" : a.tag === EXTRA_TAG ? "6th period" : a.manual ? "Manual" : a.tag;
+        var locLine = locationText(s, a.cls, true);
+        h += "<td class='"+look+"'><button data-act='editSlot' data-id='"+esc(a.absentId)+"' data-p='"+a.period+"'><b>"+esc(classText(a))+"</b>"+
+          (locLine ? "<small class='loc'>"+esc(locLine)+"</small>" : "")+
+          "<span>"+(sub ? esc(sub.name) : "NOT ASSIGNED")+"</span><small>"+esc(note)+"</small></button></td>";
+      }
+      h += "</tr>";
+    }
+    h += "</table></div></div>";
+  }
+
+  h += "<div class='card'><h2>HOS print sheet</h2><div class='row'>"+
+    "<button data-act='preview'>Preview</button>"+
+    "<button class='primary' data-act='pdf'>Download PDF</button>"+
+    (hosted ? "" : "<button class='primary' data-act='share'>Share PDF</button>")+"</div></div>";
+  return h;
+}
+
+function teacherMatches(t, q){
+  if(!q) return true;
+  var needle = q.trim().toLowerCase();
+  if(!needle) return true;
+  var hay = (t.name+" "+t.empCode+" "+t.teacherId+" "+t.subject+" "+t.designation).toLowerCase();
+  return hay.indexOf(needle) >= 0;
+}
+function viewTeachers(){
+  var s = school(), rows = "", shown = 0;
+  for(var i=0;i<s.teachers.length;i++){
+    var t = s.teachers[i];
+    if(!teacherMatches(t, search)) continue;
+    shown++;
+    rows += "<tr><td>"+esc(t.empCode)+"</td><td><b>"+esc(t.name)+"</b></td><td>"+t.designation+"</td><td>"+esc(t.subject)+"</td><td>"+esc(t.department)+"</td>"+
+      "<td>"+badge(t.status, t.status === "Active" ? "green" : "red")+"</td><td><button class='small' data-act='editTeacher' data-id='"+esc(t.teacherId)+"'>Edit</button> "+
+      "<button class='small danger' data-act='delTeacher' data-id='"+esc(t.teacherId)+"'>Delete</button></td></tr>";
+  }
+  if(!shown){
+    rows = "<tr><td colspan='7' class='mute'>"+(s.teachers.length ? "No teachers match &quot;"+esc(search)+"&quot;. <button class='small' data-act='clearSearch'>Clear filter</button>" : "No teachers yet.")+"</td></tr>";
+  }
+  var countText = search.trim() ? shown+" of "+s.teachers.length : String(s.teachers.length);
+  return "<div class='card'><div class='row'><button class='primary' data-act='editTeacher'>+ Add teacher</button>"+
+    "<button data-act='editClassTeachers'>Class Teachers</button>"+
+    "<button data-act='editClassLocations'>Class Locations</button>"+
+    "<input id='searchBox' placeholder='Search name, emp code, ID, subject' value='"+esc(search)+"'>"+
+    (search ? "<button class='small' data-act='clearSearch'>Clear</button>" : "")+"</div></div>"+
+    "<div class='card'><h2>Teachers Master ("+countText+")</h2><div class='scroll'><table><tr><th>Emp code</th><th>Name</th><th>Post</th><th>Subject</th><th>Department</th><th>Status</th><th></th></tr>"+
+    rows + "</table></div></div>";
+}
+function teacherForm(id){
+  var s = school(), t = id ? teacherById(s,id) : {empCode:"",name:"",designation:"TGT",subject:"",department:"",status:"Active"};
+  openModal("<h2>"+(id ? "Edit" : "Add")+" teacher</h2><div class='grid'>"+
+    "<label>Emp code<input id='fCode' value='"+esc(t.empCode)+"'></label><label>Name<input id='fName' value='"+esc(t.name)+"'></label>"+
+    "<label>Designation<select id='fDes'>"+options(DESIG,t.designation)+"</select></label><label>Subject<input id='fSub' value='"+esc(t.subject)+"'></label>"+
+    "<label>Department<input id='fDep' value='"+esc(t.department)+"'></label><label>Status<select id='fStat'>"+options(["Active","Inactive"],t.status)+"</select></label>"+
+    "</div><div class='row'><button class='primary' id='okBtn'>Save</button><button data-act='close'>Cancel</button></div>");
+  $("okBtn").onclick = function(){
+    var name = $("fName").value.trim(), code = $("fCode").value.trim(), sub = $("fSub").value.trim();
+    if(!name || !code || !sub){ toast("Name, emp code and subject are required."); return; }
+    for(var i=0;i<s.teachers.length;i++){
+      if(s.teachers[i].teacherId !== id && s.teachers[i].empCode.toLowerCase() === code.toLowerCase()){ toast("Emp code already used."); return; }
+    }
+    var rec = id ? t : {schoolId:s.schoolId, teacherId:newId("T")};
+    rec.empCode = code; rec.name = name; rec.designation = $("fDes").value; rec.subject = sub;
+    rec.department = $("fDep").value.trim(); rec.status = $("fStat").value;
+    if(!id) s.teachers.push(rec);
+    closeModal(); commit("Teacher saved.");
+  };
+}
+function deleteTeacher(id){
+  var s = school(), t = teacherById(s,id);
+  if(!t) return;
+  ask("Delete "+t.name+"? Their timetable and leave records will also be removed.", function(){
+    var notMine = function(x){ return x.teacherId !== id; };
+    s.teachers = s.teachers.filter(notMine);
+    s.timetable = s.timetable.filter(notMine);
+    if(s.timetables){
+      if(s.timetables["8"]) s.timetables["8"] = s.timetables["8"].filter(notMine);
+      if(s.timetables["6"]) s.timetables["6"] = s.timetables["6"].filter(notMine);
+    }
+    s.leaves = s.leaves.filter(notMine);
+    if(s.classTeachers){
+      for(var ck in s.classTeachers){
+        if(s.classTeachers[ck].classTeacherId === id) s.classTeachers[ck].classTeacherId = "";
+        if(s.classTeachers[ck].coClassTeacherId === id) s.classTeachers[ck].coClassTeacherId = "";
+        if(!s.classTeachers[ck].classTeacherId && !s.classTeachers[ck].coClassTeacherId) delete s.classTeachers[ck];
+      }
+    }
+    for(var date in s.arrangements){
+      s.arrangements[date] = s.arrangements[date].filter(function(a){ return a.absentId !== id; });
+      s.arrangements[date].forEach(function(a){
+        if(a.subId === id){ a.subId = null; a.tag = "UNFILLED"; a.mergedWith = ""; a.manual = false; }
+      });
+    }
+    commit("Teacher and linked records deleted.");
+  });
+}
+function classTeachersForm(){
+  var s = school(), clsMap = {}, i, p;
+  if(!s.classTeachers) s.classTeachers = {};
+  for(i=0;i<s.timetable.length;i++){
+    for(p=0;p<9;p++){
+      var c = normClass(s.timetable[i].periods[PERIODS[p]]);
+      if(c !== "FREE") clsMap[c] = true;
+    }
+  }
+  for(var k in s.classTeachers) clsMap[k] = true;
+  var classes = Object.keys(clsMap).sort(function(a,b){
+    var pa = parseClass(a), pb = parseClass(b);
+    if(pa && pb) return (+pa.grade - +pb.grade) || pa.section.localeCompare(pb.section);
+    return a.localeCompare(b);
+  });
+  var active = s.teachers.filter(function(t){ return t.status === "Active"; }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+  function tOpts(sel){
+    var out = "<option value=''>— None —</option>";
+    for(var j=0;j<active.length;j++){
+      out += "<option value='"+esc(active[j].teacherId)+"'"+(active[j].teacherId === sel ? " selected" : "")+">"+esc(active[j].name)+" ("+active[j].designation+")</option>";
+    }
+    return out;
+  }
+  var h = "<h2>Class Teacher &amp; Co-Class Teacher</h2><p class='mute'>Used for P1 priority when a class's Class Teacher is absent.</p>"+
+    "<div class='scroll' style='max-height:55vh'><table><tr><th>Class</th><th>Class Teacher</th><th>Co-Class Teacher</th></tr>";
+  for(i=0;i<classes.length;i++){
+    var info = classTeacherInfo(s, classes[i]);
+    h += "<tr><td><b>"+esc(classes[i])+"</b></td><td><select id='ct_"+i+"'>"+tOpts(info.classTeacherId)+"</select></td>"+
+      "<td><select id='co_"+i+"'>"+tOpts(info.coClassTeacherId)+"</select></td></tr>";
+  }
+  h += "</table></div><div class='row' style='margin-top:10px'><label>Add class<input id='newCTClass' placeholder='e.g. 10TH A'></label>"+
+    "<button class='primary' id='okBtn'>Save</button><button data-act='close'>Cancel</button></div>";
+  openModal(h);
+  $("okBtn").onclick = function(){
+    var next = {};
+    for(var j=0;j<classes.length;j++){
+      var ctId = $("ct_"+j).value, coId = $("co_"+j).value;
+      if(coId === ctId) coId = "";
+      if(ctId || coId) next[classes[j]] = {classTeacherId:ctId, coClassTeacherId:coId};
+    }
+    var extra = normClass($("newCTClass").value);
+    if(extra !== "FREE" && !next[extra]) next[extra] = {classTeacherId:"", coClassTeacherId:""};
+    s.classTeachers = next;
+    closeModal(); commit("Class teachers saved.");
+  };
+}
+
+function classLocationSingleForm(cls){
+  var s = school(), key = normClass(cls);
+  if(key === "FREE") return;
+  if(!s.classLocations) s.classLocations = {};
+  var loc = classLocationInfo(s, key);
+  openModal("<h2>Location — "+esc(key)+"</h2><div class='grid'>"+
+    "<label>Room No.<input id='clRoom' placeholder='e.g. 204' value='"+esc(loc.room)+"'></label>"+
+    "<label>Floor<input id='clFloor' placeholder='e.g. 2nd Floor' value='"+esc(loc.floor)+"'></label>"+
+    "<label>Building<input id='clBldg' placeholder='e.g. Main Building' value='"+esc(loc.building)+"'></label>"+
+    "</div><div class='row'><button class='primary' id='okBtn'>Save</button><button data-act='close'>Cancel</button></div>");
+  $("okBtn").onclick = function(){
+    var rm = $("clRoom").value.trim(), fl = $("clFloor").value.trim(), bd = $("clBldg").value.trim();
+    for(var k in s.classLocations){ if(sameSection(k, key)) delete s.classLocations[k]; }
+    if(rm || fl || bd) s.classLocations[key] = {room:rm, floor:fl, building:bd};
+    closeModal(); commit("Class location saved.");
+  };
+}
+function classLocationsForm(){
+  var s = school(), clsMap = {}, i, p;
+  if(!s.classLocations) s.classLocations = {};
+  for(i=0;i<s.timetable.length;i++){
+    for(p=0;p<9;p++){
+      var c = normClass(s.timetable[i].periods[PERIODS[p]]);
+      if(c !== "FREE") clsMap[c] = true;
+    }
+  }
+  if(s.classTeachers){ for(var tk in s.classTeachers) clsMap[tk] = true; }
+  for(var lk in s.classLocations) clsMap[lk] = true;
+  var classes = Object.keys(clsMap).sort(function(a,b){
+    var pa = parseClass(a), pb = parseClass(b);
+    if(pa && pb) return (+pa.grade - +pb.grade) || pa.section.localeCompare(pb.section);
+    return a.localeCompare(b);
+  });
+  var h = "<h2>Class Locations (Room / Floor / Building)</h2><p class='mute'>Used to prioritize same-building &amp; same-floor class merges and display rooms on schedules and print sheets.</p>"+
+    "<div class='scroll' style='max-height:55vh'><table><tr><th>Class</th><th>Room No.</th><th>Floor</th><th>Building</th></tr>";
+  for(i=0;i<classes.length;i++){
+    var info = classLocationInfo(s, classes[i]);
+    h += "<tr><td><b>"+esc(classes[i])+"</b></td>"+
+      "<td><input id='clr_"+i+"' value='"+esc(info.room)+"' placeholder='Room' style='width:95px'></td>"+
+      "<td><input id='clf_"+i+"' value='"+esc(info.floor)+"' placeholder='Floor' style='width:120px'></td>"+
+      "<td><input id='clb_"+i+"' value='"+esc(info.building)+"' placeholder='Building' style='width:150px'></td></tr>";
+  }
+  h += "</table></div><div class='row' style='margin-top:10px'><label>Add class<input id='newCLClass' placeholder='e.g. 12TH A'></label>"+
+    "<button class='primary' id='okBtn'>Save</button><button data-act='close'>Cancel</button></div>";
+  openModal(h, true);
+  $("okBtn").onclick = function(){
+    var next = {};
+    for(var j=0;j<classes.length;j++){
+      var rm = $("clr_"+j).value.trim(), fl = $("clf_"+j).value.trim(), bd = $("clb_"+j).value.trim();
+      if(rm || fl || bd) next[classes[j]] = {room:rm, floor:fl, building:bd};
+    }
+    var extra = normClass($("newCLClass").value);
+    if(extra !== "FREE" && !next[extra]) next[extra] = {room:"", floor:"", building:""};
+    s.classLocations = next;
+    closeModal(); commit("Class locations saved.");
+  };
+}
+function viewTimetable(){
+  var s = school(), aps = activePeriods(s), i, p, rows = "", shown = 0;
+  for(i=0;i<s.teachers.length;i++){
+    var t = s.teachers[i];
+    if(!teacherMatches(t, ttSearch)) continue;
+    shown++;
+    var own = ttRow(s,t.teacherId,ttDay), row = own || ttRow(s,t.teacherId,"Default");
+    rows += "<tr><td><b>"+esc(t.name)+"</b><br><span class='mute'>"+esc(t.empCode+" · "+t.subject)+(ttDay !== "Default" && own ? " · day override" : "")+"</span></td>";
+    for(p=0;p<aps.length;p++){
+      var c = row ? normClass(row.periods[aps[p]]) : "FREE";
+      rows += "<td style='white-space:nowrap'>"+(c === "FREE" ? "<span class='mute'>FREE</span>" : esc(c))+"</td>";
+    }
+    rows += "<td><button class='small' data-act='editTT' data-id='"+esc(t.teacherId)+"'>Edit</button></td></tr>";
+  }
+  if(!shown){
+    rows = "<tr><td colspan='11' class='mute'>"+(s.teachers.length ? "No timetable rows match &quot;"+esc(ttSearch)+"&quot;. <button class='small' data-act='clearTTSearch'>Clear filter</button>" : "No teachers yet.")+"</td></tr>";
+  }
+  var countNote = ttSearch.trim() ? " ("+shown+" of "+s.teachers.length+")" : "";
+  var h = "<div class='card'><div class='row'><label>Schedule profile<select id='schedModeSel'>"+
+    "<option value='8'"+(s.scheduleMode !== "6" ? " selected" : "")+">8 Periods (Full)</option>"+
+    "<option value='6'"+(s.scheduleMode === "6" ? " selected" : "")+">6 Periods (Winter)</option></select></label>"+
+    "<label>Day<select id='ttDay'>"+options(["Default"].concat(DAYS.slice(1)),ttDay)+"</select></label>"+
+    "<label>Search teacher<input id='ttSearchBox' placeholder='Name, emp code, or ID' value='"+esc(ttSearch)+"'></label>"+
+    (ttSearch ? "<button class='small' data-act='clearTTSearch'>Clear</button>" : "")+"</div>"+
+    "<p class='mute'>A weekday uses its own row if you save one, otherwise the Default row. Tap Edit to change periods.</p></div>"+
+    "<div class='card'><h2>Master Timetable: "+ttDay+countNote+"</h2><div class='scroll'><table><tr><th>Teacher</th>";
+  for(p=0;p<aps.length;p++) h += "<th>"+aps[p]+"</th>";
+  h += "<th></th></tr>";
+  return h + rows + "</table></div></div>";
+}
+function timetableForm(id){
+  var s = school(), t = teacherById(s,id), own = ttRow(s,id,ttDay), row = own || ttRow(s,id,"Default"), p;
+  var h = "<h2>"+esc(t.name)+" — "+ttDay+"</h2><p class='mute'>Leave blank or write FREE for a free period.</p><div class='grid'>";
+  for(p=0;p<9;p++){
+    h += "<label>"+PERIODS[p]+"<input id='tt"+p+"' value='"+esc(row ? row.periods[PERIODS[p]] : "FREE")+"'></label>";
+  }
+  h += "</div><div class='row'><button class='primary' id='okBtn'>Save</button>"+(ttDay !== "Default" && own ? "<button class='danger' id='dropBtn'>Remove override</button>" : "")+"<button data-act='close'>Cancel</button></div>";
+  openModal(h);
+  $("okBtn").onclick = function(){
+    var periods = {}, clash = [];
+    for(var p=0;p<9;p++){
+      var P = PERIODS[p], c = normClass($("tt"+p).value);
+      periods[P] = c;
+      if(c === "FREE") continue;
+      for(var i=0;i<s.teachers.length;i++){
+        var o = s.teachers[i];
+        if(o.teacherId === id || o.status !== "Active") continue;
+        var r = ttRow(s,o.teacherId,ttDay) || ttRow(s,o.teacherId,"Default");
+        if(r && r.periods[P] === c) clash.push(P+" "+c+" is also with "+o.name);
+      }
+    }
+    if(clash.length){ toast(clash[0]+". Please fix the clash."); return; }
+    if(own) own.periods = periods;
+    else s.timetable.push({schoolId:s.schoolId, teacherId:id, day:ttDay, periods:periods});
+    closeModal(); commit("Timetable saved.");
+  };
+  if($("dropBtn")) $("dropBtn").onclick = function(){
+    s.timetable = s.timetable.filter(function(x){ return x !== own; });
+    closeModal(); commit("Override removed.");
+  };
+}
+function classCatalog(s){
+  var byGrade = {}, rawByKey = {}, i, p;
+  function addCls(raw){
+    var c = normClass(raw);
+    if(c === "FREE") return;
+    var parsed = parseClass(c);
+    var g = parsed ? parsed.grade : "Other";
+    var sec = parsed ? parsed.section : c;
+    if(!byGrade[g]) byGrade[g] = [];
+    if(byGrade[g].indexOf(sec) < 0) byGrade[g].push(sec);
+    rawByKey[g+"|"+sec] = rawByKey[g+"|"+sec] || c;
+  }
+  var apsC = activePeriods(s);
+  for(i=0;i<s.timetable.length;i++){
+    for(p=0;p<apsC.length;p++){
+      var rawC = s.timetable[i].periods[apsC[p]];
+      if(inClassRange(s, rawC)) addCls(rawC);
+    }
+  }
+  if(s.classTeachers){
+    for(var ck in s.classTeachers){ if(inClassRange(s, ck)) addCls(ck); }
+  }
+  var grades = Object.keys(byGrade).sort(function(a,b){
+    if(a === "Other") return 1;
+    if(b === "Other") return -1;
+    return (+a) - (+b);
+  });
+  for(i=0;i<grades.length;i++) byGrade[grades[i]].sort();
+  return {grades:grades, byGrade:byGrade, rawByKey:rawByKey};
+}
+function viewClasses(){
+  var s = school(), cat = classCatalog(s), i, p;
+  if(!cat.grades.length){
+    return "<div class='card'><h2>Class-Wise Timetable</h2><p class='mute'>No classes scheduled in the timetable yet. Add periods in Master Timetable or import a timetable first.</p></div>";
+  }
+  if(!clsGrade || !cat.byGrade[clsGrade]) clsGrade = cat.grades[0];
+  var sections = cat.byGrade[clsGrade] || [];
+  if(!clsSection || sections.indexOf(clsSection) < 0) clsSection = sections[0] || "";
+  var targetCls = cat.rawByKey[clsGrade+"|"+clsSection] || (clsGrade === "Other" ? clsSection : ordinal(+clsGrade)+" "+clsSection);
+
+  // Find Class Teacher & Co-Class Teacher (matching canonical or equivalent format)
+  var ctInfo = {classTeacherId:"", coClassTeacherId:""};
+  if(s.classTeachers){
+    for(var ck in s.classTeachers){
+      if(sameSection(ck, targetCls)){ ctInfo = s.classTeachers[ck]; break; }
+    }
+  }
+  var ctObj = ctInfo.classTeacherId ? teacherById(s, ctInfo.classTeacherId) : null;
+  var coObj = ctInfo.coClassTeacherId ? teacherById(s, ctInfo.coClassTeacherId) : null;
+
+  var dr = dayRows(s, selDate), arrMap = {};
+  for(i=0;i<dr.rows.length;i++) arrMap[slotKey(dr.rows[i])] = dr.rows[i];
+
+  var gOpts = "";
+  for(i=0;i<cat.grades.length;i++){
+    var g = cat.grades[i];
+    gOpts += "<option value='"+esc(g)+"'"+(g === clsGrade ? " selected" : "")+">"+(g === "Other" ? "Other" : "Class "+esc(g))+"</option>";
+  }
+  var sOpts = "";
+  for(i=0;i<sections.length;i++){
+    var sec = sections[i];
+    sOpts += "<option value='"+esc(sec)+"'"+(sec === clsSection ? " selected" : "")+">"+esc(sec)+"</option>";
+  }
+
+  var apsV = activePeriods(s);
+  var h = "<div class='card'><div class='row'>"+
+    "<label>Schedule profile<select id='schedModeSel'>"+
+    "<option value='8'"+(s.scheduleMode !== "6" ? " selected" : "")+">8 Periods (Full)</option>"+
+    "<option value='6'"+(s.scheduleMode === "6" ? " selected" : "")+">6 Periods (Winter)</option></select></label>"+
+    "<label>Class<select id='clsGradeSel'>"+gOpts+"</select></label>"+
+    "<label>Section<select id='clsSectionSel'>"+sOpts+"</select></label>"+
+    "<label>Timetable day<select id='clsDaySel'>"+options(["Default"].concat(DAYS.slice(1)), clsDay)+"</select></label>"+
+    "<label>Leave / proxy date<input type='date' id='clsDateInput' value='"+selDate+"'></label>"+
+    "</div>"+
+    "<p class='mute' style='margin-bottom:4px'><b>Class Teacher:</b> "+(ctObj ? esc(ctObj.name+" ("+ctObj.empCode+")") : "Not mapped")+" · "+
+    "<b>Co-Class Teacher:</b> "+(coObj ? esc(coObj.name+" ("+coObj.empCode+")") : "Not mapped")+"</p>"+
+    "<div class='row' style='align-items:center;justify-content:space-between'>"+
+    "<span class='mute'><b>Location:</b> "+(locationText(s, targetCls, false) ? esc(locationText(s, targetCls, false)) : "Not set")+"</span>"+
+    "<div class='row'><button class='small' data-act='editClassLocation' data-cls='"+esc(targetCls)+"'>Edit Location</button>"+
+    "<button class='small' data-act='editClassLocations'>Manage All Locations</button></div></div></div>";
+
+  var scheduledCount = 0, rowsHtml = "";
+  for(p=0;p<apsV.length;p++){
+    var P = apsV[p], regs = [];
+    for(i=0;i<s.teachers.length;i++){
+      var t = s.teachers[i];
+      if(t.status !== "Active") continue;
+      var row = (clsDay !== "Default" ? ttRow(s,t.teacherId,clsDay) : null) || ttRow(s,t.teacherId,"Default");
+      var c = row ? normClass(row.periods[P]) : "FREE";
+      if(c !== "FREE" && sameSection(c, targetCls)) regs.push(t);
+    }
+    if(!regs.length){
+      rowsHtml += "<tr><td><b>"+P+"</b></td><td class='mute'>—</td><td class='mute'>No teacher assigned</td><td>"+badge("Unscheduled","amber")+"</td></tr>";
+      continue;
+    }
+    scheduledCount++;
+    for(i=0;i<regs.length;i++){
+      var rt = regs[i], onLeave = !!dr.ctx.leave[rt.teacherId][P];
+      var statusHtml = badge("Scheduled","green");
+      if(onLeave){
+        var slot = arrMap[P+"|"+rt.teacherId];
+        var sub = slot && slot.subId ? dr.ctx.byId[slot.subId] : null;
+        var lType = dr.ctx.leaveType[rt.teacherId] || "Leave";
+        if(sub){
+          statusHtml = badge("On Leave ("+lType+")","amber") + " → <b>"+esc(sub.name)+"</b> <span class='mute'>("+esc(sub.empCode)+")</span>";
+        }else{
+          statusHtml = badge("On Leave ("+lType+") · NOT ASSIGNED","red");
+        }
+      }
+      rowsHtml += "<tr><td><b>"+P+"</b></td><td>"+esc(rt.subject || "—")+"</td>"+
+        "<td><b>"+esc(rt.name)+"</b> <span class='mute'>("+esc(rt.empCode)+")</span></td>"+
+        "<td>"+statusHtml+"</td></tr>";
+    }
+  }
+  h += "<div class='card'><h2>"+esc(targetCls)+" — "+esc(clsDay)+" Timetable</h2>"+
+    (scheduledCount === 0 ? "<p class='mute'>No periods are scheduled for "+esc(targetCls)+" yet.</p>" : "")+
+    "<div class='scroll'><table><tr><th>Period</th><th>Subject</th><th>Regular Teacher</th><th>Status / Proxy ("+niceDate(selDate)+")</th></tr>"+
+    rowsHtml + "</table></div></div>";
+  return h;
+}
+
+function viewLeaves(){
+  var s = school(), i;
+  var h = "<div class='card'><button class='primary' data-act='editLeave'>+ Add leave</button></div><div class='card'><h2>Leave Register ("+s.leaves.length+")</h2>";
+  if(!s.leaves.length) return h + "<p class='mute'>No leave entries yet.</p></div>";
+  h += "<div class='scroll'><table><tr><th>Teacher</th><th>From</th><th>To</th><th>Type</th><th>Periods</th><th>Remarks</th><th></th></tr>";
+  var list = s.leaves.slice().sort(function(a,b){ return a.fromDate < b.fromDate ? 1 : -1; });
+  for(i=0;i<list.length;i++){
+    var l = list[i], t = teacherById(s,l.teacherId);
+    h += "<tr><td><b>"+esc(t ? t.name : l.teacherId)+"</b></td><td>"+niceDate(l.fromDate)+"</td><td>"+niceDate(l.toDate)+"</td><td>"+badge(l.type,"amber")+"</td>"+
+      "<td>"+(l.periods.length === 9 ? "Full day" : l.periods.join(", "))+"</td><td>"+esc(l.remarks)+"</td>"+
+      "<td><button class='small' data-act='editLeave' data-id='"+esc(l.leaveId)+"'>Edit</button> <button class='small danger' data-act='delLeave' data-id='"+esc(l.leaveId)+"'>Delete</button></td></tr>";
+  }
+  return h + "</table></div></div>";
+}
+function hasOverlappingLeave(s, teacherId, from, to, periods, ignoreLeave){
+  if(!validDate(from) || !validDate(to) || to < from || !periods || !periods.length) return false;
+  for(var i=0;i<s.leaves.length;i++){
+    var o = s.leaves[i];
+    if(o !== ignoreLeave && o.teacherId === teacherId && o.fromDate <= to && o.toDate >= from && o.periods.some(function(P){ return periods.indexOf(P) >= 0; })) return true;
+  }
+  return false;
+}
+function leaveForm(id){
+  var s = school(), l = null, i;
+  for(i=0;i<s.leaves.length;i++){ if(s.leaves[i].leaveId === id) l = s.leaves[i]; }
+  var v = l || {teacherId:"", fromDate:selDate, toDate:selDate, type:"CL", periods:PERIODS, remarks:""};
+  var sorted = s.teachers.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+  var h = "<h2>"+(l ? "Edit" : "Add")+" leave</h2>";
+  if(l){
+    h += "<div class='grid'><label>Teacher<select id='lTeacher'>";
+    for(i=0;i<sorted.length;i++){
+      var t = sorted[i];
+      if(t.status !== "Active" && t.teacherId !== v.teacherId) continue;
+      h += "<option value='"+esc(t.teacherId)+"'"+(t.teacherId === v.teacherId ? " selected" : "")+">"+esc(t.name+" ("+t.empCode+")")+"</option>";
+    }
+    h += "</select></label>";
+  }else{
+    // new leave: register-style table, tick every absent teacher
+    h += "<p class='mute' style='margin-bottom:4px'>Select absent teachers (<b id='lCount'>0</b> selected<span id='lExcludedNote'></span>)</p>"+
+      "<input id='lSearch' placeholder='Search name / ID / subject' style='width:100%;margin-bottom:6px'>"+
+      "<div class='scroll' style='max-height:38vh;overflow:auto'><table id='lTbl'><tr><th>S.No</th><th>Absent</th><th>Teacher</th><th>Subject</th><th>Post</th></tr>";
+    var n = 0;
+    for(i=0;i<sorted.length;i++){
+      var t2 = sorted[i];
+      if(t2.status !== "Active") continue;
+      n++;
+      h += "<tr data-tid='"+esc(t2.teacherId)+"' data-q='"+esc((t2.name+" "+t2.empCode+" "+(t2.subject || "")+" "+(t2.designation || "")).toLowerCase())+"'><td class='lsn'>"+n+"</td>"+
+        "<td><input type='checkbox' class='lchk' value='"+esc(t2.teacherId)+"' style='width:22px;height:22px'></td>"+
+        "<td><b>"+esc(t2.name)+"</b> <span class='mute'>("+esc(t2.empCode)+")</span></td><td>"+esc(t2.subject || "—")+"</td><td>"+esc(t2.designation || "—")+"</td></tr>";
+    }
+    h += "<tr id='lEmptyRow' style='display:none'><td colspan='5' class='mute'>No available teachers match this date, period, or search filter.</td></tr>";
+    h += "</table></div><div class='grid' style='margin-top:8px'>";
+  }
+  h += "<label>Duration<select id='lMode'>"+options(["Single day","Date range"], v.fromDate === v.toDate ? "Single day" : "Date range")+"</select></label>"+
+    "<label>From date<input type='date' id='lFrom' value='"+v.fromDate+"'></label><label id='lToBox'>To date<input type='date' id='lTo' value='"+v.toDate+"'></label>"+
+    "<label>Leave type<select id='lType'>"+options(LEAVE_TYPES,v.type)+"</select></label><label>Remarks<input id='lRem' value='"+esc(v.remarks)+"'></label></div>"+
+    "<p class='mute'>Absent periods</p><div class='row'><button class='small' id='pAll'>Full day</button><button class='small' id='pFirst'>First half (P0–P4)</button><button class='small' id='pSecond'>Second half (P5–P8)</button></div><div class='checks' style='margin:8px 0'>";
+  for(i=0;i<9;i++) h += "<label><input type='checkbox' id='lp"+i+"'"+(v.periods.indexOf(PERIODS[i]) >= 0 ? " checked" : "")+">"+PERIODS[i]+"</label>";
+  h += "</div><div class='row'><button class='primary' id='okBtn'>Save</button><button data-act='close'>Cancel</button></div>";
+  openModal(h);
+  function currentLeaveFilter(){
+    var from = $("lFrom").value;
+    var to = $("lMode").value === "Single day" ? from : $("lTo").value;
+    var periods = PERIODS.filter(function(P,p){ return $("lp"+p).checked; });
+    return {from:from, to:to, periods:periods};
+  }
+  function refreshAvailableTeachers(){
+    if(l) return;
+    var rowsEl = $("lTbl").querySelectorAll("tr[data-q]");
+    var chks = $("lTbl").querySelectorAll(".lchk");
+    var f = currentLeaveFilter();
+    var q = ($("lSearch").value || "").trim().toLowerCase();
+    var vis = 0, excluded = 0, sel = 0;
+    for(var k=0;k<rowsEl.length;k++){
+      var tid = rowsEl[k].getAttribute("data-tid");
+      var chk = chks[k];
+      var busy = hasOverlappingLeave(s, tid, f.from, f.to, f.periods, null);
+      if(busy){
+        excluded++;
+        chk.checked = false;
+        chk.disabled = true;
+        rowsEl[k].style.display = "none";
+      }else{
+        chk.disabled = false;
+        var match = rowsEl[k].getAttribute("data-q").indexOf(q) >= 0;
+        rowsEl[k].style.display = match ? "" : "none";
+        if(match){
+          vis++;
+          rowsEl[k].querySelector(".lsn").textContent = vis;
+        }
+        if(chk.checked) sel++;
+      }
+    }
+    $("lCount").textContent = sel;
+    $("lExcludedNote").textContent = excluded ? " · " + excluded + " already on leave hidden" : "";
+    $("lEmptyRow").style.display = vis === 0 ? "" : "none";
+  }
+  function setPeriods(from,to){ for(var p=0;p<9;p++) $("lp"+p).checked = p >= from && p <= to; refreshAvailableTeachers(); }
+  function showTo(){ $("lToBox").style.display = $("lMode").value === "Single day" ? "none" : ""; refreshAvailableTeachers(); }
+  $("pAll").onclick = function(){ setPeriods(0,8); };
+  $("pFirst").onclick = function(){ setPeriods(0,4); };
+  $("pSecond").onclick = function(){ setPeriods(5,8); };
+  $("lMode").onchange = showTo;
+  $("lFrom").onchange = refreshAvailableTeachers;
+  $("lTo").onchange = refreshAvailableTeachers;
+  for(i=0;i<9;i++) $("lp"+i).onchange = refreshAvailableTeachers;
+  if(!l){
+    var chks = $("lTbl").querySelectorAll(".lchk");
+    for(var k=0;k<chks.length;k++) chks[k].onchange = refreshAvailableTeachers;
+    $("lSearch").oninput = refreshAvailableTeachers;
+  }
+  showTo();
+  $("lType").onchange = function(){ if(this.value === "Half-Day") setPeriods(0,4); };
+  $("okBtn").onclick = function(){
+    var tids = [], from = $("lFrom").value;
+    if(l) tids.push($("lTeacher").value);
+    else{ var cs = $("lTbl").querySelectorAll(".lchk"); for(var c=0;c<cs.length;c++){ if(cs[c].checked && !cs[c].disabled) tids.push(cs[c].value); } }
+    var to = $("lMode").value === "Single day" ? from : $("lTo").value;
+    var periods = PERIODS.filter(function(P,p){ return $("lp"+p).checked; });
+    if(!tids.length){ toast("Select at least one teacher."); return; }
+    if(!validDate(from) || !validDate(to) || to < from){ toast("Check the dates: To date cannot be before From date."); return; }
+    if(!periods.length){ toast("Select at least one period."); return; }
+    for(var q=0;q<tids.length;q++){
+      if(hasOverlappingLeave(s, tids[q], from, to, periods, l)){
+        var ot = teacherById(s,tids[q]);
+        toast((ot ? ot.name : tids[q])+" already has a leave on this date and period."); return;
+      }
+    }
+    for(q=0;q<tids.length;q++){
+      var rec = l || {schoolId:s.schoolId, leaveId:newId("L")};
+      rec.teacherId = tids[q]; rec.fromDate = from; rec.toDate = to; rec.type = $("lType").value;
+      rec.periods = periods.slice(); rec.remarks = $("lRem").value.trim();
+      if(!l) s.leaves.push(rec);
+    }
+    selDate = from;
+    closeModal(); commit("Leave saved.");
+  };
+}
+
+function slotForm(absentId, period){
+  var s = school(), d = dayRows(s,selDate), slot = null, i;
+  for(i=0;i<d.rows.length;i++){ if(d.rows[i].absentId === absentId && d.rows[i].period === period) slot = d.rows[i]; }
+  if(!slot) return;
+  var list = d.rows.filter(function(a){
+    return a !== slot && !(a.mergedWith && a.subId === slot.subId && a.period === period && a.mergedWith === slot.cls);
+  });
+  var choices = [];
+  for(i=0;i<d.ctx.active.length;i++){
+    var id = d.ctx.active[i].teacherId;
+    if(!isFree(d.ctx,list,id,period)) continue;
+    var run = streakWith(d.ctx,list,id,period);
+    choices.push({id:id, merged:"", run:run, tier:matchTier(d.ctx,id,slot), level:levelRank(d.ctx.byId[id].designation,slot.cls), load:loadWith(d.ctx,list,id,period)});
+  }
+  choices.sort(function(a,b){ return (a.run > 2) - (b.run > 2) || (a.load > MAX_PERIODS) - (b.load > MAX_PERIODS) || a.level - b.level || a.tier - b.tier || (d.ctx.past[a.id] || 0) - (d.ctx.past[b.id] || 0); });
+  var merges = mergeChoices(d.ctx,list,slot);
+  for(i=0;i<merges.length;i++){
+    var mid = merges[i].id;
+    choices.push({id:mid, merged:merges[i].cls, locMatch:merges[i].locMatch, locRank:merges[i].locRank, locText:merges[i].locText, run:streakWith(d.ctx,list,mid,period), tier:matchTier(d.ctx,mid,slot), level:levelRank(d.ctx.byId[mid].designation,slot.cls), load:loadWith(d.ctx,list,mid,period)});
+  }
+  var out = d.ctx.byId[absentId];
+  function roleText(tid){
+    var roles = [];
+    if(s.classTeachers){
+      for(var ck in s.classTeachers){
+        if(s.classTeachers[ck].classTeacherId === tid) roles.push("CT: "+ck);
+        else if(s.classTeachers[ck].coClassTeacherId === tid) roles.push("Co-CT: "+ck);
+      }
+    }
+    return roles.length ? roles.join(", ") : "—";
+  }
+  function proxyCountIn(tid){
+    var n = 0;
+    for(var j=0;j<list.length;j++){ if(list[j].subId === tid) n++; }
+    return n;
+  }
+  var pickFilter = "all", pickQuery = "";
+  var slotLoc = locationText(s, slot.cls, false);
+  var h = "<h2>"+period+" · "+esc(slot.cls)+"</h2><p style='margin-top:0;margin-bottom:4px'>In place of <b>"+esc(out.name)+"</b> ("+esc(out.empCode+", "+out.subject)+")</p>"+
+    "<p class='mute' style='margin-top:0'><b>Class Location:</b> "+(slotLoc ? esc(slotLoc) : "Not set")+"</p>"+
+    (slot.subId ? "" : "<p class='none' style='padding:8px'>"+esc(openReason(d.ctx,d.rows,slot))+"</p>")+
+    "<div class='row' style='margin-bottom:8px;align-items:center'>"+
+    "<input id='pickSearch' placeholder='Search name, emp code, or subject' style='flex:1;min-width:190px'>"+
+    "<div class='row' id='pickFilters'>"+
+    "<button class='small pillOn' data-pf='all'>All ("+choices.length+")</button>"+
+    "<button class='small' data-pf='free'>Free in "+period+"</button>"+
+    "<button class='small' data-pf='subject'>Same Subject</button>"+
+    "<button class='small' data-pf='load5'>Load &lt;= "+MAX_PERIODS+"</button>"+
+    "</div></div>"+
+    "<div class='scroll' style='max-height:52vh;border:1px solid var(--line);border-radius:8px'>"+
+    "<table><thead><tr><th>Teacher</th><th>Post</th><th>Subject</th><th>Class Role</th><th>This Period ("+period+")</th><th>Today's Load</th><th>30d Proxies</th><th></th></tr></thead>"+
+    "<tbody id='pickBody'></tbody></table></div>"+
+    "<div class='row' style='margin-top:10px'><button class='danger' id='unassignBtn'>Leave unassigned</button><button id='autoBtn'>Unlock (auto)</button><button data-act='close'>Cancel</button></div>";
+  openModal(h, true);
+
+  function store1(subId, tag, merged, manual){
+    var arr = (s.arrangements[selDate] || []).filter(function(a){ return slotKey(a) !== slotKey(slot); });
+    if(slot.subId && (subId !== slot.subId || merged !== (slot.mergedWith || ""))){
+      for(var j=0;j<arr.length;j++){
+        if(arr[j].period === period && arr[j].mergedWith && arr[j].subId === slot.subId && arr[j].mergedWith === slot.cls){
+          arr[j].subId = null; arr[j].tag = "UNFILLED"; arr[j].mergedWith = ""; arr[j].manual = false;
+        }
+      }
+    }
+    arr.push({schoolId:s.schoolId, period:period, absentId:absentId, cls:slot.cls, subId:subId, tag:tag, mergedWith:merged, manual:manual});
+    arr.sort(function(a,b){ return a.period.localeCompare(b.period); });
+    s.arrangements[selDate] = arr;
+    closeModal(); commit("Slot updated.");
+  }
+  function pickChoice(idx){
+    var c = choices[idx];
+    if(!c) return;
+    var tag = c.merged ? "Class Merged - Worst Case" : c.run > 3 ? "Manual ("+c.run+"-Consec)" : c.run === 3 ? "3-Consec Fallback" : c.load > MAX_PERIODS ? "Manual (Over "+MAX_PERIODS+" Periods)" : "Manual";
+    store1(c.id, tag, c.merged, true);
+  }
+  function renderRows(){
+    var q = pickQuery.trim().toLowerCase(), rows = "", shown = 0;
+    for(var idx=0;idx<choices.length;idx++){
+      var c = choices[idx], t = d.ctx.byId[c.id];
+      if(pickFilter === "free" && c.merged) continue;
+      if(pickFilter === "subject" && c.tier !== 1) continue;
+      if(pickFilter === "load5" && c.load > MAX_PERIODS) continue;
+      if(q && (t.name+" "+t.empCode+" "+t.teacherId+" "+t.subject+" "+t.designation).toLowerCase().indexOf(q) < 0) continue;
+      shown++;
+      var isCur = slot.subId === c.id && (slot.mergedWith || "") === c.merged;
+      var reg = baseLoad(d.ctx, c.id), prx = proxyCountIn(c.id) + (c.merged ? 0 : 1);
+      var mergeLocBadge = c.locMatch ? " "+badge(c.locMatch, c.locRank <= 1 ? (c.locRank === 0 ? "green" : "blue") : (c.locRank >= 4 ? "red" : "amber")) : "";
+      var periodHtml = c.merged ? esc(c.merged)+" "+badge("Merge Option","amber")+mergeLocBadge+(c.locText ? "<br><small class='mute'>"+esc(c.locText)+"</small>" : "") : badge("Free","green");
+      var loadHtml = badge(c.load+" / "+MAX_PERIODS, c.load <= MAX_PERIODS ? "green" : "amber") +
+        "<br><small class='mute'>"+reg+" reg + "+prx+" proxy</small>" +
+        (c.run > 2 ? "<br><small style='color:#98201a'>"+c.run+" in a row</small>" : "");
+      rows += "<tr class='pickRow"+(isCur ? " sel" : "")+"' data-pick-idx='"+idx+"'>"+
+        "<td><b>"+esc(t.name)+"</b><br><small class='mute'>"+esc(t.empCode)+"</small></td>"+
+        "<td>"+esc(t.designation)+"</td>"+
+        "<td>"+esc(t.subject)+(c.tier === 1 ? "<br>"+badge("Same Subject","green") : c.tier === 2 ? "<br>"+badge("Same Class","blue") : "")+"</td>"+
+        "<td>"+esc(roleText(c.id))+"</td>"+
+        "<td>"+periodHtml+"</td>"+
+        "<td>"+loadHtml+"</td>"+
+        "<td><b>"+(d.ctx.past[c.id] || 0)+"</b></td>"+
+        "<td><button class='small primary' data-pick-idx='"+idx+"'>"+(isCur ? "Selected" : "Select")+"</button></td></tr>";
+    }
+    if(!shown){
+      rows = "<tr><td colspan='8' class='mute'>No eligible teachers match this filter.</td></tr>";
+    }
+    $("pickBody").innerHTML = rows;
+  }
+  renderRows();
+  $("pickSearch").oninput = function(){ pickQuery = this.value; renderRows(); };
+  $("pickFilters").onclick = function(e){
+    var b = e.target.closest("button");
+    if(!b || !b.dataset.pf) return;
+    pickFilter = b.dataset.pf;
+    var btns = $("pickFilters").querySelectorAll("button");
+    for(var k=0;k<btns.length;k++) btns[k].className = "small" + (btns[k] === b ? " pillOn" : "");
+    renderRows();
+  };
+  $("pickBody").onclick = function(e){
+    var el = e.target.closest("[data-pick-idx]");
+    if(el) pickChoice(+el.dataset.pickIdx);
+  };
+  $("unassignBtn").onclick = function(){ store1(null,"UNFILLED","",true); };
+  $("autoBtn").onclick = function(){ store1(null,"UNFILLED","",false); toast("Unlocked. Tap Generate to refill."); };
+}
+
+function generate(){
+  if(isGenerating) return;
+  isGenerating = true;
+  var s = school(), date = selDate;
+  var btn = document.querySelector("[data-act='generate']");
+  if(btn){ btn.disabled = true; btn.textContent = "Generating…"; }
+  setTimeout(function(){
+    var msg;
+    try{
+      var c = counts(allocate(s,date));
+      saveStore();
+      msg = c.filled+" of "+c.total+" classes covered" + (c.fallback ? ", "+c.fallback+" worst-case" : "") + ".";
+    }catch(e){
+      msg = "Could not generate: "+e.message;
+    }
+    isGenerating = false;
+    render(); toast(msg);
+  }, 60);
+}
+
+// ===================== PRINT SHEET =====================
+// Landscape sheet: 8 absent teachers per page, one column per period
+function sheetHTML(){
+  var s = school(), d = dayRows(s,selDate), i, p, n, cells = {};
+  for(i=0;i<d.rows.length;i++) cells[slotKey(d.rows[i])] = d.rows[i];
+  var absent = d.absent.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+  var box = "border:1px solid #9db4cc;padding:2px 3px;text-align:center;vertical-align:middle;overflow-wrap:anywhere";
+  var head = "border:1px solid #335a80;background:#335a80;color:#fff;padding:7px 3px;text-align:center";
+  var pages = Math.max(1, Math.ceil(absent.length / 8)), h = "";
+  for(n=0;n<pages;n++){
+    h += "<div style='font-family:Arial,sans-serif;color:#172033;background:#fff;padding:0 2px;-webkit-print-color-adjust:exact;print-color-adjust:exact"+(n < pages-1 ? ";break-after:page;margin-bottom:12px" : "")+"'>"+
+      "<div style='background:#dbe9f6;color:#17365d;text-align:center;font-size:19px;font-weight:bold;padding:6px'>"+esc(s.name)+"</div>"+
+      "<div style='background:#eef3fb;color:#17365d;text-align:center;font-size:16px;font-weight:bold;padding:5px'>LEAVE ARRANGEMENT</div>"+
+      "<div style='font-size:12px;font-weight:bold;padding:4px'>Date: "+niceDate(selDate)+"</div>"+
+      "<table style='width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.15'><tr><th style='"+head+";width:5%'>S.No.</th><th style='"+head+";width:23%'>Absent / Substitute Teacher</th>";
+    for(p=0;p<9;p++) h += "<th style='"+head+";width:8%'>"+PERIODS[p]+"</th>";
+    h += "</tr>";
+    for(i=n*8; i<Math.min(absent.length,n*8+8); i++){
+      var t = absent[i];
+      h += "<tr style='height:50px;break-inside:avoid;background:"+(i % 2 ? "#f1f4f9" : "#fff")+"'><td style='"+box+"'>"+(i+1)+"</td><td style='"+box+";text-align:left;font-weight:bold'>"+esc(t.name)+"</td>";
+      for(p=0;p<9;p++){
+        var a = cells[PERIODS[p]+"|"+t.teacherId], sub = a && a.subId ? d.ctx.byId[a.subId] : null;
+        var pLoc = a ? locationText(s, a.cls, true) : "";
+        h += "<td style='"+box+"'>"+(a ? esc(classText(a))+(pLoc ? "<br><span style='font-size:9px;color:#4a5568'>"+esc(pLoc)+"</span>" : "")+"<br>"+(sub ? esc(sub.name.toUpperCase()) : "<b>NOT ASSIGNED</b>") : "")+"</td>";
+      }
+      h += "</tr>";
+    }
+    if(!absent.length) h += "<tr><td colspan='11' style='"+box+";height:50px'>No teacher is on leave.</td></tr>";
+    h += "</table><div style='border:1px solid #9db4cc;margin-top:16px;text-align:center;break-inside:avoid'>"+
+      "<div style='position:relative;background:#e8f0fd;color:#1d4f91;font-size:11px;font-weight:bold;padding:3px'>AUTHORIZED SIGNATURE<span style='position:absolute;right:6px;color:#172033'>Page: "+(n+1)+"</span></div>"+
+      "<div style='background:#f1f4f9;color:#1d4f91;font-size:12px;font-weight:bold;padding:3px'>HOS</div><div style='height:42px'></div></div></div>";
+  }
+  return h;
+}
+function openCount(){ return counts(dayRows(school(),selDate).rows).open; }
+
+// ===================== PDF FILE (drawn on canvas, no library) =====================
+// Splits text into lines that fit the width; very long words are cut
+function wrapText(g, text, width){
+  var words = String(text).split(" "), lines = [], line = "";
+  for(var i=0;i<words.length;i++){
+    var w = words[i], test = line ? line+" "+w : w;
+    if(g.measureText(test).width <= width){ line = test; continue; }
+    if(line) lines.push(line);
+    while(g.measureText(w).width > width && w.length > 1){
+      var n = w.length - 1;
+      while(n > 1 && g.measureText(w.slice(0,n)).width > width) n--;
+      lines.push(w.slice(0,n)); w = w.slice(n);
+    }
+    line = w;
+  }
+  if(line) lines.push(line);
+  return lines;
+}
+function fillBox(g, x, y, w, h, color, border){
+  g.fillStyle = color; g.fillRect(x,y,w,h);
+  if(border){ g.strokeStyle = border; g.lineWidth = 0.7; g.strokeRect(x,y,w,h); }
+}
+// Writes the parts (lines of a cell) inside a box, shrinking the font until they fit
+function boxText(g, parts, x, y, w, h, size, color, bold, left){
+  var lines, i, font;
+  do{
+    font = (bold ? "bold " : "") + size + "px Arial, sans-serif";
+    g.font = font; lines = [];
+    for(i=0;i<parts.length;i++) lines = lines.concat(wrapText(g,parts[i],w-4));
+    if(lines.length * size * 1.15 <= h-2) break;
+    size -= 0.5;
+  }while(size > 4);
+  g.fillStyle = color; g.textBaseline = "middle"; g.textAlign = left ? "left" : "center";
+  var top = y + h/2 - (lines.length-1) * size * 1.15 / 2;
+  for(i=0;i<lines.length;i++) g.fillText(lines[i], left ? x+4 : x+w/2, top + i*size*1.15);
+}
+// One A4 landscape page (842 x 595 points) with 8 teachers
+function drawPage(s, d, absent, cells, n){
+  var canvas = document.createElement("canvas"), scale = 2.5, i, p;
+  canvas.width = 842*scale; canvas.height = 595*scale;
+  var g = canvas.getContext("2d");
+  g.scale(scale,scale);
+  fillBox(g,0,0,842,595,"#fff");
+  fillBox(g,23,20,796,26,"#dbe9f6");
+  boxText(g,[s.name],23,20,796,26,15,"#17365d",true);
+  fillBox(g,23,46,796,22,"#eef3fb");
+  boxText(g,["LEAVE ARRANGEMENT"],23,46,796,22,13,"#17365d",true);
+  boxText(g,["Date: "+niceDate(selDate)],23,68,200,18,9,"#172033",true,true);
+  var widths = [40,183], heads = ["S.No.","Absent / Substitute Teacher"].concat(PERIODS), x = 23, y = 86;
+  for(p=0;p<9;p++) widths.push(573/9);
+  for(i=0;i<heads.length;i++){
+    fillBox(g,x,y,widths[i],24,"#335a80","#335a80");
+    boxText(g,[heads[i]],x,y,widths[i],24,9,"#fff",true);
+    x += widths[i];
+  }
+  y += 24;
+  for(i=n*8; i<Math.min(absent.length,n*8+8); i++){
+    var t = absent[i], shade = i % 2 ? "#f1f4f9" : "#fff";
+    x = 23;
+    for(var c=0;c<11;c++){
+      fillBox(g,x,y,widths[c],48,shade,"#9db4cc");
+      if(c === 0) boxText(g,[String(i+1)],x,y,widths[c],48,9,"#172033");
+      else if(c === 1) boxText(g,[t.name],x,y,widths[c],48,9,"#172033",true,true);
+      else{
+        var a = cells[PERIODS[c-2]+"|"+t.teacherId];
+        if(a){
+          var sub = a.subId ? d.ctx.byId[a.subId] : null;
+          var pdfLoc = locationText(s, a.cls, true);
+          var pdfParts = pdfLoc ? [classText(a), pdfLoc, sub ? sub.name.toUpperCase() : "NOT ASSIGNED"] : [classText(a), sub ? sub.name.toUpperCase() : "NOT ASSIGNED"];
+          boxText(g,pdfParts,x,y,widths[c],48,8,"#172033",!sub);
+        }
+      }
+      x += widths[c];
+    }
+    y += 48;
+  }
+  if(!absent.length){
+    fillBox(g,23,y,796,48,"#fff","#9db4cc");
+    boxText(g,["No teacher is on leave."],23,y,796,48,10,"#172033");
+    y += 48;
+  }
+  y += 14;
+  fillBox(g,23,y,796,15,"#e8f0fd");
+  boxText(g,["AUTHORIZED SIGNATURE"],23,y,796,15,8.5,"#1d4f91",true);
+  boxText(g,["Page: "+(n+1)],749,y,70,15,8.5,"#172033",true);
+  fillBox(g,23,y+15,796,15,"#f1f4f9");
+  boxText(g,["HOS"],23,y+15,796,15,9,"#1d4f91",true);
+  g.strokeStyle = "#9db4cc"; g.strokeRect(23,y,796,68);
+  return canvas;
+}
+// Puts one JPEG picture on each PDF page
+function buildPDF(images){
+  var parts = [], offsets = [], length = 0, i;
+  var encoder = new TextEncoder();
+  function add(data){
+    if(typeof data === "string") data = encoder.encode(data);
+    parts.push(data); length += data.length;
+  }
+  function object(num, text){ offsets[num] = length; add(num+" 0 obj\n"+text+"\nendobj\n"); }
+  add("%PDF-1.4\n");
+  var kids = [];
+  for(i=0;i<images.length;i++) kids.push((3+i*3)+" 0 R");
+  object(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  object(2,"<< /Type /Pages /Count "+images.length+" /Kids ["+kids.join(" ")+"] >>");
+  for(i=0;i<images.length;i++){
+    var page = 3+i*3, content = page+1, image = page+2, draw = "q 842 0 0 595 0 0 cm /Im Do Q";
+    var bytes = images[i].bytes;
+    object(page,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im "+image+" 0 R >> >> /Contents "+content+" 0 R >>");
+    object(content,"<< /Length "+draw.length+" >>\nstream\n"+draw+"\nendstream");
+    offsets[image] = length;
+    add(image+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+images[i].width+" /Height "+images[i].height+
+      " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+bytes.length+" >>\nstream\n");
+    add(bytes);
+    add("\nendstream\nendobj\n");
+  }
+  var total = 3 + images.length*3, start = length;
+  add("xref\n0 "+total+"\n0000000000 65535 f \n");
+  for(i=1;i<total;i++) add(("000000000"+offsets[i]).slice(-10)+" 00000 n \n");
+  add("trailer\n<< /Size "+total+" /Root 1 0 R >>\nstartxref\n"+start+"\n%%EOF");
+  return new Blob(parts,{type:"application/pdf"});
+}
+function makePDF(){
+  var s = school(), d = dayRows(s,selDate), cells = {}, images = [], i, n;
+  for(i=0;i<d.rows.length;i++) cells[slotKey(d.rows[i])] = d.rows[i];
+  var absent = d.absent.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+  var pages = Math.max(1, Math.ceil(absent.length / 8));
+  for(n=0;n<pages;n++){
+    var canvas = drawPage(s,d,absent,cells,n);
+    var raw = atob(canvas.toDataURL("image/jpeg",0.92).split(",")[1]);
+    var bytes = new Uint8Array(raw.length);
+    for(i=0;i<raw.length;i++) bytes[i] = raw.charCodeAt(i);
+    images.push({bytes:bytes, width:canvas.width, height:canvas.height});
+  }
+  return buildPDF(images);
+}
+function linkDownload(filename, blob){
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 30000);
+}
+// Opens the phone's share menu (WhatsApp, Gmail, Drive...) with the PDF attached
+function sharePDF(){
+  if(hosted){ toast("Sharing is blocked on this page. Tap Download PDF, then share it from your Downloads."); return; }
+  var name = "Leave_Arrangement_"+selDate+".pdf", file;
+  try{ file = new File([makePDF()], name, {type:"application/pdf"}); }
+  catch(e){ toast("Could not make the PDF: "+e.message); return; }
+  var data = {files:[file], title:name};
+  if(!navigator.share || !navigator.canShare || !navigator.canShare(data)){
+    toast("This browser cannot share files. Tap Download PDF, then share it from your Downloads."); return;
+  }
+  var open = openCount();
+  if(open) toast("Note: "+open+" slot(s) are NOT ASSIGNED.");
+  navigator.share(data).catch(function(e){
+    if(e && e.name !== "AbortError") toast("Could not share. Tap Download PDF instead.");
+  });
+}
+function downloadPDF(){
+  var name = "Leave_Arrangement_"+selDate+".pdf", blob;
+  try{ blob = makePDF(); }
+  catch(e){ toast("Could not make the PDF: "+e.message); return; }
+  var warn = openCount() ? " Note: "+openCount()+" slot(s) are NOT ASSIGNED." : "";
+  if(!hosted){ linkDownload(name,blob); toast("PDF downloaded."+warn); return; }
+  if(!downloads){ toast("Download is not available in this view. Open the page in a browser."); return; }
+  downloads.save({filename:name, data:blob}).then(function(){ toast("PDF saved."+warn); }, function(e){
+    toast(e && e.code === "declined" ? "Download cancelled." : "Could not save here. Open this page in Chrome and try again.");
+  });
+}
+
+// ===================== CSV / JSON =====================
+function csvCell(v){
+  var s = String(v == null ? "" : v);
+  if(/^[=+\-@]/.test(s)) s = "'" + s;          // stop spreadsheet formulas
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function detectDelimiter(text){
+  var s = String(text || "").replace(/^\uFEFF/,"");
+  var lines = s.split(/\r?\n/), first = "";
+  for(var i=0;i<lines.length;i++){
+    if(lines[i].trim() !== ""){ first = lines[i]; break; }
+  }
+  var tabs = 0, commas = 0, q = false;
+  for(var j=0;j<first.length;j++){
+    var c = first[j];
+    if(c === '"') q = !q;
+    else if(!q){
+      if(c === "\t") tabs++;
+      else if(c === ",") commas++;
+    }
+  }
+  return tabs > 0 && tabs >= commas ? "\t" : ",";
+}
+function parseCSVRaw(text){
+  var rows = [], row = [], cell = "", quoted = false;
+  text = String(text || "").replace(/^\uFEFF/,"");
+  var delim = detectDelimiter(text);
+  for(var i=0;i<text.length;i++){
+    var c = text[i];
+    if(quoted){
+      if(c === '"' && text[i+1] === '"'){ cell += '"'; i++; }
+      else if(c === '"') quoted = false;
+      else cell += c;
+    }else if(c === '"') quoted = true;
+    else if(c === delim){ row.push(cell); cell = ""; }
+    else if(c === "\n"){ row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if(c !== "\r") cell += c;
+  }
+  if(cell !== "" || row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function parseCSV(text){
+  return parseCSVRaw(text).filter(function(r){ return r.join("").trim() !== ""; });
+}
+var COLUMNS = {
+  teachers:["teacherId","empCode","name","designation","subject","department","status"],
+  timetable:["teacherId","day"].concat(PERIODS),
+  leaves:["leaveId","teacherId","fromDate","toDate","type","periods","remarks"]
+};
+function toCSV(s, sheet){
+  var cols = COLUMNS[sheet], lines = [cols.join(",")];
+  for(var i=0;i<s[sheet].length;i++){
+    var r = s[sheet][i];
+    lines.push(cols.map(function(c){
+      if(sheet === "timetable" && PERIODS.indexOf(c) >= 0) return csvCell(r.periods[c]);
+      if(c === "periods") return csvCell(r.periods.join(";"));
+      return csvCell(r[c]);
+    }).join(","));
+  }
+  return lines.join("\n");
+}
+// returns a new, validated school object; the old one is untouched if this throws
+function importText(s, sheet, text){
+  if(sheet === "json"){
+    var data = JSON.parse(text);
+    return cleanSchool(data, s.schoolId);
+  }
+  var rows = parseCSV(text);
+  if(rows.length < 2) throw new Error("CSV needs a header row and data.");
+  var head = rows[0].map(function(x){ return x.trim(); });
+  var must = sheet === "teachers" ? ["teacherId","name"] : sheet === "timetable" ? ["teacherId"] : ["teacherId","fromDate"];
+  for(var m=0;m<must.length;m++){ if(head.indexOf(must[m]) < 0) throw new Error("Missing column: "+must[m]); }
+  var list = rows.slice(1).map(function(r){
+    var o = {};
+    for(var i=0;i<head.length;i++) o[head[i]] = (r[i] || "").trim().replace(/^'(?=[=+\-@])/,"");
+    return o;
+  });
+  var copy = JSON.parse(JSON.stringify(s));
+  copy[sheet] = list;
+  if(sheet === "timetable"){
+    if(!copy.timetables) copy.timetables = {};
+    copy.timetables[copy.scheduleMode || "8"] = list;
+  }
+  var out = cleanSchool(copy, s.schoolId);
+  if(out[sheet].length === 0) throw new Error("No valid rows found. Check teacherId values and dates (YYYY-MM-DD).");
+  out.skipped = list.length - out[sheet].length;
+  return out;
+}
+function saveFile(filename, text, type){
+  if(hosted){
+    if(!downloads){ showText(filename,text); return; }
+    downloads.save({filename:filename, data:text}).catch(function(){ showText(filename,text); });
+    return;
+  }
+  linkDownload(filename, new Blob([text],{type:type}));
+}
+function showText(filename, text){
+  openModal("<h2>"+esc(filename)+"</h2><p class='mute'>The file was not downloaded. You can copy the text instead.</p><textarea id='outText' rows='10' style='width:100%' readonly></textarea><div class='row'><button class='primary' id='copyBtn'>Copy</button><button data-act='close'>Close</button></div>");
+  $("outText").value = text;
+  $("copyBtn").onclick = function(){
+    $("outText").select();
+    try{ navigator.clipboard.writeText(text).then(function(){ toast("Copied."); }, function(){ toast("Select the text and copy it."); }); }
+    catch(e){ toast("Select the text and copy it."); }
+  };
+}
+
+var impState = {
+  teachers:{text:"", report:null, wb:null},
+  timetable:{text:"", report:null, wb:null},
+  other:{sheet:"leaves", text:"", report:null, wb:null}
+};
+function matchWbSheet(sheets, targetSheet){
+  var want = targetSheet.toLowerCase(), i;
+  for(i=0;i<sheets.length;i++){
+    if(sheets[i].trim().toLowerCase() === want) return sheets[i];
+  }
+  for(i=0;i<sheets.length;i++){
+    if(sheets[i].trim().toLowerCase().indexOf(want) >= 0) return sheets[i];
+  }
+  return sheets[0];
+}
+function renderWbPicker(slotId, target){
+  if(!target.wb || target.wb.sheets.length < 2) return "";
+  var h = "<label>Worksheet tab ("+esc(target.wb.fileName)+")<select id='impWb_"+slotId+"'>";
+  for(var i=0;i<target.wb.sheets.length;i++){
+    var nm = target.wb.sheets[i];
+    h += "<option value='"+esc(nm)+"'"+(nm === target.wb.selected ? " selected" : "")+">"+esc(nm)+"</option>";
+  }
+  return h + "</select></label>";
+}
+function stagedTeacherIds(){
+  var ids = {};
+  var raw = impState.teachers.text;
+  if(!raw || !raw.trim()) return ids;
+  var rows = parseCSV(raw);
+  if(rows.length < 2) return ids;
+  var head = rows[0].map(function(x){ return x.trim(); });
+  var idx = head.indexOf("teacherId");
+  if(idx < 0) return ids;
+  for(var i=1;i<rows.length;i++){
+    var id = (rows[i][idx] || "").trim().replace(/^'(?=[=+\-@])/,"");
+    if(/^[A-Za-z0-9_.-]+$/.test(id)) ids["#"+id] = true;
+  }
+  return ids;
+}
+function validateImport(s, sheet, text){
+  var issues = [], validRows = 0, totalRows = 0, i, j;
+  function add(sev, row, col, msg, fix){
+    issues.push({severity:sev, row:row, col:col, message:msg, fix:fix});
+  }
+  if(!String(text || "").trim()){
+    add("error", 1, "File", "No data provided.", "Choose a file or paste data before validating or importing.");
+    return {ready:false, sheet:sheet, totalRows:0, validRows:0, errors:issues, warnings:[], issues:issues};
+  }
+  if(sheet === "json"){
+    try{
+      var data = JSON.parse(text);
+      var cleaned = cleanSchool(data, s.schoolId);
+      validRows = cleaned.teachers.length;
+      totalRows = (data.teachers || []).length;
+      if(!validRows) add("warning", 1, "teachers", "Backup contains 0 valid teachers.", "Verify that the JSON file has a non-empty teachers array.");
+    }catch(e){
+      add("error", 1, "JSON", e.message, "Check JSON syntax (matching braces, quotes, and commas) or use a JSON backup exported from this app.");
+    }
+    var errsJ = issues.filter(function(x){ return x.severity === "error"; });
+    var warnsJ = issues.filter(function(x){ return x.severity === "warning"; });
+    return {ready:errsJ.length === 0, sheet:sheet, totalRows:totalRows, validRows:validRows, errors:errsJ, warnings:warnsJ, issues:issues};
+  }
+  var rawRows = parseCSVRaw(text);
+  if(rawRows.length < 2){
+    add("error", 1, "Header", "CSV needs a header row and at least one data row.", "Include the column header on Row 1 and data starting on Row 2.");
+    return {ready:false, sheet:sheet, totalRows:0, validRows:0, errors:issues, warnings:[], issues:issues};
+  }
+  var head = rawRows[0].map(function(x){ return x.trim(); });
+  var expected = COLUMNS[sheet];
+  var required = sheet === "teachers" ? ["teacherId","name"] : sheet === "timetable" ? ["teacherId"] : ["teacherId","fromDate"];
+  var seenHead = {};
+  for(i=0;i<head.length;i++){
+    var hName = head[i];
+    if(!hName){ add("warning", 1, "Column "+(i+1), "Blank column header.", "Remove the trailing comma or name the column."); continue; }
+    if(seenHead[hName]) add("error", 1, hName, "Duplicate column '"+hName+"' in header.", "Rename or remove the duplicate '"+hName+"' column.");
+    seenHead[hName] = true;
+    if(expected.indexOf(hName) < 0){
+      add("warning", 1, hName, "Unrecognized column '"+hName+"' will be ignored.", "Rename it to match ("+expected.join(", ")+") or remove it.");
+    }
+  }
+  for(i=0;i<required.length;i++){
+    if(head.indexOf(required[i]) < 0){
+      add("error", 1, required[i], "Missing required column '"+required[i]+"'.", "Add '"+required[i]+"' to Row 1 header.");
+    }
+  }
+  for(i=0;i<expected.length;i++){
+    if(required.indexOf(expected[i]) < 0 && head.indexOf(expected[i]) < 0){
+      add("warning", 1, expected[i], "Expected column '"+expected[i]+"' is missing.", "Include '"+expected[i]+"' in Row 1 if you want to import it (otherwise defaults apply).");
+    }
+  }
+  var curTeachers = {}, curStatus = {};
+  for(i=0;i<s.teachers.length;i++){
+    curTeachers["#"+s.teachers[i].teacherId] = true;
+    curStatus["#"+s.teachers[i].teacherId] = s.teachers[i].status;
+  }
+  var stagedIds = sheet === "teachers" ? {} : stagedTeacherIds();
+  var seenIds = {}, seenEmp = {}, seenTT = {}, ttClash = {};
+
+  for(i=1;i<rawRows.length;i++){
+    var rowNum = i + 1;
+    var r = rawRows[i];
+    if(r.join("").trim() === ""){
+      add("warning", rowNum, "Row", "Empty row found (will be skipped).", "Remove this blank line or fill in the row data.");
+      continue;
+    }
+    totalRows++;
+    var o = {}, rowErrors = 0;
+    for(j=0;j<head.length;j++){
+      if(head[j]) o[head[j]] = (r[j] || "").trim().replace(/^'(?=[=+\-@])/,"");
+    }
+    if(sheet === "teachers"){
+      var tid = o.teacherId || "";
+      if(!tid){ add("error", rowNum, "teacherId", "Missing teacherId.", "Enter a unique ID (e.g. T01) using letters, numbers, '.', '_', or '-'."); rowErrors++; }
+      else if(!/^[A-Za-z0-9_.-]+$/.test(tid)){ add("error", rowNum, "teacherId", "Invalid teacherId '"+tid+"'.", "Remove spaces/special characters; use only letters, numbers, '.', '_', or '-'."); rowErrors++; }
+      else if(seenIds["#"+tid]){ add("error", rowNum, "teacherId", "Duplicate teacherId '"+tid+"' (already in Row "+seenIds["#"+tid]+").", "Change teacherId to a unique value."); rowErrors++; }
+      else seenIds["#"+tid] = rowNum;
+
+      if(!(o.name || "").trim()){ add("error", rowNum, "name", "Missing teacher name.", "Enter the teacher's full name."); rowErrors++; }
+      if(head.indexOf("empCode") >= 0){
+        var ec = (o.empCode || "").trim();
+        if(!ec) add("warning", rowNum, "empCode", "Blank empCode.", "Provide an employee code such as EMP1001.");
+        else if(seenEmp[ec.toLowerCase()]){ add("error", rowNum, "empCode", "Duplicate empCode '"+ec+"' (already in Row "+seenEmp[ec.toLowerCase()]+").", "Give each teacher a unique empCode."); rowErrors++; }
+        else seenEmp[ec.toLowerCase()] = rowNum;
+      }
+      if(head.indexOf("designation") >= 0 && o.designation){
+        var des = o.designation.toUpperCase();
+        if(DESIG.indexOf(des) < 0) add("warning", rowNum, "designation", "Unrecognized designation '"+o.designation+"'.", "Use one of: "+DESIG.join(", ")+" (defaults to TGT).");
+      }
+      if(head.indexOf("status") >= 0 && o.status){
+        var st = o.status.toLowerCase();
+        if(st !== "active" && st !== "inactive"){ add("error", rowNum, "status", "Invalid status '"+o.status+"'.", "Change status to 'Active' or 'Inactive'."); rowErrors++; }
+      }
+    }else if(sheet === "timetable"){
+      var tid2 = o.teacherId || "";
+      if(!tid2){ add("error", rowNum, "teacherId", "Missing teacherId.", "Enter the teacherId from Teachers Master."); rowErrors++; }
+      else if(!/^[A-Za-z0-9_.-]+$/.test(tid2)){ add("error", rowNum, "teacherId", "Invalid teacherId '"+tid2+"'.", "Use only letters, numbers, '.', '_', or '-'."); rowErrors++; }
+      else if(!curTeachers["#"+tid2]){
+        if(stagedIds["#"+tid2]) add("warning", rowNum, "teacherId", "Teacher '"+tid2+"' is in your staged Teachers import, not yet saved in Teachers Master.", "Import Teachers Master first, then import Master Timetable.");
+        else{ add("error", rowNum, "teacherId", "Unknown teacherId '"+tid2+"' (not in Teachers Master).", "Add '"+tid2+"' to Teachers Master first or fix the typo."); rowErrors++; }
+      }else if(curStatus["#"+tid2] === "Inactive"){
+        add("warning", rowNum, "teacherId", "Teacher '"+tid2+"' is currently Inactive.", "Activate the teacher in Teachers Master if they should appear in proxy arrangements.");
+      }
+      var day = o.day || "Default";
+      if(day !== "Default" && DAYS.indexOf(day) < 0){
+        add("error", rowNum, "day", "Invalid day '"+day+"'.", "Use 'Default' or a valid weekday (Monday–Saturday)."); rowErrors++;
+      }
+      if(tid2 && (day === "Default" || DAYS.indexOf(day) >= 0)){
+        var tk = tid2+"|"+day;
+        if(seenTT[tk]) add("warning", rowNum, "teacherId", "Duplicate row for '"+tid2+"' on '"+day+"' (already in Row "+seenTT[tk]+").", "Keep only one row per teacherId and day.");
+        else seenTT[tk] = rowNum;
+        for(j=0;j<9;j++){
+          var P = PERIODS[j], cls = normClass(o[P]);
+          if(cls !== "FREE" && !inClassRange(s, cls)){
+            add("warning", rowNum, P, "Class '"+cls+"' is outside the configured school class range ("+s.classRange+").", "Adjust School class range in Data settings or update the class name.");
+          }
+          if(cls !== "FREE" && (!curTeachers["#"+tid2] || curStatus["#"+tid2] === "Active")){
+            var ck = day+"|"+P+"|"+cls;
+            if(ttClash[ck] && ttClash[ck].tid !== tid2){
+              add("warning", rowNum, P, "Class '"+cls+"' in "+P+" ("+day+") is also assigned to '"+ttClash[ck].tid+"' (Row "+ttClash[ck].row+").", "Confirm this is intentional or fix the class clash.");
+            }else ttClash[ck] = {tid:tid2, row:rowNum};
+          }
+        }
+      }
+    }else if(sheet === "leaves"){
+      var tid3 = o.teacherId || "";
+      if(!tid3){ add("error", rowNum, "teacherId", "Missing teacherId.", "Enter a valid teacherId from Teachers Master."); rowErrors++; }
+      else if(!curTeachers["#"+tid3] && !stagedIds["#"+tid3]){ add("error", rowNum, "teacherId", "Unknown teacherId '"+tid3+"'.", "Add '"+tid3+"' to Teachers Master first or fix the typo."); rowErrors++; }
+      if(!validDate(o.fromDate)){ add("error", rowNum, "fromDate", "Invalid fromDate '"+(o.fromDate || "")+"'.", "Use YYYY-MM-DD format (e.g. "+todayStr()+")."); rowErrors++; }
+      if(o.toDate && !validDate(o.toDate)){ add("error", rowNum, "toDate", "Invalid toDate '"+o.toDate+"'.", "Use YYYY-MM-DD format."); rowErrors++; }
+      else if(validDate(o.fromDate) && o.toDate && o.toDate < o.fromDate){ add("error", rowNum, "toDate", "toDate is before fromDate.", "Set toDate equal to or after fromDate."); rowErrors++; }
+      if(o.type && LEAVE_TYPES.indexOf(o.type) < 0) add("warning", rowNum, "type", "Unrecognized leave type '"+o.type+"'.", "Use one of: "+LEAVE_TYPES.join(", ")+" (defaults to CL).");
+    }
+    if(rowErrors === 0) validRows++;
+  }
+  if(totalRows === 0 && !issues.some(function(x){ return x.severity === "error"; })){
+    add("error", 1, "Data", "No non-empty data rows found.", "Add at least one data row below the header.");
+  }
+  var errs = issues.filter(function(x){ return x.severity === "error"; });
+  var warns = issues.filter(function(x){ return x.severity === "warning"; });
+  return {ready:errs.length === 0 && validRows > 0, sheet:sheet, totalRows:totalRows, validRows:validRows, errors:errs, warnings:warns, issues:issues};
+}
+function renderValidation(report){
+  if(!report) return "";
+  var status = report.ready ? badge("Ready","green") : badge("Issues Found","red");
+  var h = "<div style='margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fafbfe'>"+
+    "<div class='row' style='align-items:center;justify-content:space-between;margin-bottom:6px'><div>"+status+
+    " <span class='mute' style='margin-left:6px'>Valid rows: <b>"+report.validRows+"</b> / "+report.totalRows+
+    " · Errors: <b>"+report.errors.length+"</b> · Warnings: <b>"+report.warnings.length+"</b></span></div></div>";
+  if(report.issues.length){
+    h += "<div class='scroll'><table><tr><th>Severity</th><th>Row</th><th>Column</th><th>Issue</th><th>Suggested fix</th></tr>";
+    var maxShow = Math.min(report.issues.length, 50);
+    for(var i=0;i<maxShow;i++){
+      var it = report.issues[i];
+      h += "<tr><td>"+badge(it.severity === "error" ? "Error" : "Warning", it.severity === "error" ? "red" : "amber")+"</td>"+
+        "<td style='white-space:nowrap'>Row "+it.row+"</td><td><code>"+esc(it.col)+"</code></td><td>"+esc(it.message)+"</td><td>"+esc(it.fix)+"</td></tr>";
+    }
+    if(report.issues.length > maxShow) h += "<tr><td colspan='5' class='mute'>Showing first "+maxShow+" of "+report.issues.length+" issues.</td></tr>";
+    h += "</table></div>";
+  }else{
+    h += "<p class='mute' style='margin:0'>All schema and row checks passed. Ready to import.</p>";
+  }
+  return h + "</div>";
+}
+function viewData(){
+  var s = school();
+  var tRep = impState.teachers.report, ttRep = impState.timetable.report, oRep = impState.other.report;
+  var oSheet = impState.other.sheet;
+  return "<div class='card'><h2>Export (this school only)</h2><div class='row'><button data-act='export' data-id='json'>Full backup (JSON)</button><button data-act='export' data-id='teachers'>Teachers CSV</button>"+
+    "<button data-act='export' data-id='timetable'>Timetable CSV</button><button data-act='export' data-id='leaves'>Leaves CSV</button></div></div>"+
+    "<div class='card'><h2>Import Teachers Master (CSV / TSV / Excel)</h2>"+
+    "<p class='mute'>Expected columns: <code>teacherId, empCode, name, designation, subject, department, status</code><br>"+
+    "Sample row: <code>T01,EMP1001,Anita Sharma,TGT,Mathematics,Mathematics,Active</code><br>"+
+    "Replaces Teachers Master in "+esc(s.name)+" (and removes timetable/leave rows for teachers not in the file).</p>"+
+    "<div class='row' style='margin-bottom:8px'><label>Choose Teachers file (.csv, .tsv, .xlsx, .xls)<input type='file' id='impFile_teachers' accept='.csv,.tsv,.xlsx,.xls,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'></label>"+renderWbPicker("teachers", impState.teachers)+"</div>"+
+    "<textarea id='impText_teachers' rows='5' style='width:100%' placeholder='Paste CSV or copy-paste directly from Excel / Google Sheets'>"+esc(impState.teachers.text)+"</textarea>"+
+    "<div class='row' style='margin-top:8px'><button data-act='checkImport' data-id='teachers'>Validate CSV</button>"+
+    "<button class='primary' data-act='import' data-id='teachers'"+(tRep && tRep.errors.length ? " disabled" : "")+">Import Teachers</button></div>"+
+    renderValidation(tRep)+"</div>"+
+    "<div class='card'><h2>Import Master Timetable (CSV / TSV / Excel)</h2>"+
+    "<p class='mute'>Expected columns: <code>teacherId, day, P0, P1, P2, P3, P4, P5, P6, P7, P8</code><br>"+
+    "Sample row: <code>T01,Default,10TH A,FREE,9TH B,FREE,10TH C,FREE,8TH A,FREE,FREE</code><br>"+
+    "Replaces Master Timetable in "+esc(s.name)+". Ensure each teacherId exists in Teachers Master.</p>"+
+    "<div class='row' style='margin-bottom:8px'><label>Choose Timetable file (.csv, .tsv, .xlsx, .xls)<input type='file' id='impFile_timetable' accept='.csv,.tsv,.xlsx,.xls,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'></label>"+renderWbPicker("timetable", impState.timetable)+"</div>"+
+    "<textarea id='impText_timetable' rows='5' style='width:100%' placeholder='Paste CSV or copy-paste directly from Excel / Google Sheets'>"+esc(impState.timetable.text)+"</textarea>"+
+    "<div class='row' style='margin-top:8px'><button data-act='checkImport' data-id='timetable'>Validate CSV</button>"+
+    "<button class='primary' data-act='import' data-id='timetable'"+(ttRep && ttRep.errors.length ? " disabled" : "")+">Import Timetable</button></div>"+
+    renderValidation(ttRep)+"</div>"+
+    "<div class='card'><h2>Import Leaves (CSV / TSV / Excel) or Full Backup (JSON)</h2>"+
+    "<div class='row' style='margin-bottom:8px'><label>What are you importing?<select id='impSheet'>"+
+    "<option value='leaves'"+(oSheet === "leaves" ? " selected" : "")+">Leaves (CSV / TSV / Excel)</option>"+
+    "<option value='json'"+(oSheet === "json" ? " selected" : "")+">Full backup (JSON)</option></select></label>"+
+    "<label>Choose file<input type='file' id='impFile_other' accept='.csv,.tsv,.xlsx,.xls,.json,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel'></label>"+renderWbPicker("other", impState.other)+"</div>"+
+    "<p class='mute'>"+(oSheet === "leaves" ? "Expected columns: <code>leaveId, teacherId, fromDate, toDate, type, periods, remarks</code><br>Sample row: <code>L01,T01,"+todayStr()+","+todayStr()+",CL,P0;P1;P2;P3;P4;P5;P6;P7;P8,Personal</code>" : "Replaces all data of "+esc(s.name)+" from a full JSON backup.")+"</p>"+
+    "<textarea id='impText_other' rows='5' style='width:100%' placeholder='Paste Leaves CSV, Excel/Sheets cells, or Full JSON here'>"+esc(impState.other.text)+"</textarea>"+
+    "<div class='row' style='margin-top:8px'><button data-act='checkImport' data-id='other'>Validate</button>"+
+    "<button class='primary' data-act='import' data-id='other'"+(oRep && oRep.errors.length ? " disabled" : "")+">Import</button></div>"+
+    renderValidation(oRep)+"</div>"+
+    "<div class='card'><h2>School settings</h2><p class='mute'>"+(cloudState ? "Your school's data is saved in the cloud and is the same on every device you log in from. Other schools cannot see it." : "Your school's data stays only in this browser.")+"</p><div class='row'><label>School name<input id='schoolName' value='"+esc(s.name)+"'></label><button data-act='rename'>Rename</button>"+
+    "<label>Active daily periods<select id='activePeriodsSel'>"+
+    "<option value='0'"+(!s.activePeriods ? " selected" : "")+">Auto-detect ("+activePeriods(s).length+" active)</option>"+
+    "<option value='9'"+(s.activePeriods === 9 ? " selected" : "")+">9 (Full: P0–P8)</option>"+
+    "<option value='8'"+(s.activePeriods === 8 ? " selected" : "")+">8 (P0–P7)</option>"+
+    "<option value='7'"+(s.activePeriods === 7 ? " selected" : "")+">7 (P0–P6)</option>"+
+    "<option value='6'"+(s.activePeriods === 6 ? " selected" : "")+">6 (Winter: P0–P5)</option>"+
+    "</select></label>"+
+    "<label>Schedule profile<select id='schedModeSel'>"+
+    "<option value='8'"+(s.scheduleMode !== "6" ? " selected" : "")+">8 Periods (Full)</option>"+
+    "<option value='6'"+(s.scheduleMode === "6" ? " selected" : "")+">6 Periods (Winter)</option>"+
+    "</select></label>"+
+    "<label>School class range<select id='classRangeSel'>"+
+    "<option value='auto'"+(s.classRange === "auto" ? " selected" : "")+">Auto (from timetable)</option>"+
+    "<option value='1-5'"+(s.classRange === "1-5" ? " selected" : "")+">Primary (1–5)</option>"+
+    "<option value='6-10'"+(s.classRange === "6-10" ? " selected" : "")+">Middle/High (6–10)</option>"+
+    "<option value='6-12'"+(s.classRange === "6-12" ? " selected" : "")+">Senior (6–12)</option>"+
+    "<option value='1-10'"+(s.classRange === "1-10" ? " selected" : "")+">1–10</option>"+
+    "<option value='1-12'"+(s.classRange === "1-12" ? " selected" : "")+">1–12</option>"+
+    "</select></label>"+
+    "<button data-act='sample'>Reload sample data</button></div></div>";
+}
+function readImpInput(slotId){
+  if(slotId === "teachers"){
+    if($("impText_teachers")) impState.teachers.text = $("impText_teachers").value;
+    return {sheet:"teachers", state:impState.teachers};
+  }
+  if(slotId === "timetable"){
+    if($("impText_timetable")) impState.timetable.text = $("impText_timetable").value;
+    return {sheet:"timetable", state:impState.timetable};
+  }
+  if($("impSheet")) impState.other.sheet = $("impSheet").value;
+  if($("impText_other")) impState.other.text = $("impText_other").value;
+  return {sheet:impState.other.sheet, state:impState.other};
+}
+function checkImport(slotId){
+  var info = readImpInput(slotId);
+  info.state.report = validateImport(school(), info.sheet, info.state.text);
+  render();
+  toast(info.state.report.ready ? "Validation passed: "+info.state.report.validRows+" valid row(s)." : "Validation found "+info.state.report.errors.length+" error(s).");
+}
+function doImport(slotId){
+  var s = school(), info = readImpInput(slotId || "other"), sheet = info.sheet, text = info.state.text;
+  if(!text.trim()){ toast("Choose a file or paste data first."); return; }
+  var report = validateImport(s, sheet, text);
+  info.state.report = report;
+  if(report.errors.length){
+    render();
+    toast("Fix "+report.errors.length+" critical error(s) before importing.");
+    return;
+  }
+  var next;
+  try{ next = importText(s,sheet,text); }
+  catch(e){ toast("Import failed: "+e.message); return; }
+  var warnNote = report.warnings.length ? " ("+report.warnings.length+" warning(s) will be skipped or defaulted.)" : "";
+  ask("Replace "+(sheet === "json" ? "all data" : "the "+sheet+" sheet")+" of "+s.name+"?"+warnNote, function(){
+    var skipped = next.skipped || 0;
+    delete next.skipped;
+    store.schools[s.schoolId] = next;
+    info.state.report = null;
+    commit("Import done." + (skipped ? " "+skipped+" invalid or duplicate rows skipped." : ""));
+  });
+}
+// ===================== RENDER + EVENTS =====================
+function render(){
+  if(!store) return;
+  $("schoolName0").textContent = school().name;
+  $("logoutBtn").hidden = !cloudState;
+  if(!cloudState) $("syncState").textContent = "Local mode" + (window.cloudWhy ? " ("+window.cloudWhy+")" : (window.cloudAdapter === undefined ? " (cloud login unavailable)" : ""));
+  var tabs = ["Dashboard","Teachers","Timetable","Periods","Leave Register","Data"];
+  $("tabs").innerHTML = tabs.map(function(t){
+    return "<button data-tab='"+t+"' class='"+(t === tab ? "on" : "")+"'>"+t+"</button>";
+  }).join("");
+  var body = tab === "Teachers" ? viewTeachers() : tab === "Timetable" ? viewTimetable() : tab === "Periods" ? viewClasses() : tab === "Leave Register" ? viewLeaves() : tab === "Data" ? viewData() : viewDashboard();
+  var warn = storageOK ? "" : "<div class='card'>"+badge("Not saving","red")+" This browser is blocking storage. Export a JSON backup before closing.</div>";
+  $("view").innerHTML = warn + body;
+}
+
+document.addEventListener("click", function(e){
+  var el = e.target.closest("button");
+  if(!el || el.disabled) return;
+  if(el.dataset.tab){ tab = el.dataset.tab; render(); return; }
+  var act = el.dataset.act, id = el.dataset.id, s = school();
+  if(act === "close") closeModal();
+  else if(act === "logout") cloudLogout();
+  else if(act === "generate") generate();
+  else if(act === "clearArr") ask("Clear the arrangement for "+niceDate(selDate)+"?", function(){ delete s.arrangements[selDate]; commit("Cleared."); });
+  else if(act === "editSlot") slotForm(id, el.dataset.p);
+  else if(act === "editTeacher") teacherForm(id);
+  else if(act === "editClassTeachers") classTeachersForm();
+  else if(act === "editClassLocations") classLocationsForm();
+  else if(act === "editClassLocation") classLocationSingleForm(el.dataset.cls);
+  else if(act === "clearSearch"){ search = ""; render(); }
+  else if(act === "clearTTSearch"){ ttSearch = ""; render(); }
+  else if(act === "delTeacher") deleteTeacher(id);
+  else if(act === "editTT") timetableForm(id);
+  else if(act === "editLeave") leaveForm(id);
+  else if(act === "delLeave") ask("Delete this leave entry?", function(){ s.leaves = s.leaves.filter(function(l){ return l.leaveId !== id; }); commit("Leave deleted."); });
+  else if(act === "preview") openModal("<div class='scroll'><div style='min-width:900px'>"+sheetHTML()+"</div></div><div class='row' style='margin-top:14px'><button data-act='close'>Close</button></div>");
+  else if(act === "pdf") downloadPDF();
+  else if(act === "share") sharePDF();
+  else if(act === "export"){
+    if(id === "json") saveFile("school-backup-"+todayStr()+".json", JSON.stringify(s,null,1), "application/json");
+    else saveFile(id+"-"+todayStr()+".csv", toCSV(s,id), "text/csv");
+  }
+  else if(act === "checkImport") checkImport(id);
+  else if(act === "import") doImport(id);
+  else if(act === "rename"){
+    var name = $("schoolName").value.trim();
+    if(name){ s.name = name; commit("Renamed."); } else toast("Name cannot be empty.");
+  }
+  else if(act === "sample") ask("Replace all data of "+s.name+" with sample data?", function(){
+    store.schools[s.schoolId] = makeSchool(s.schoolId, s.name, 12345, true); commit("Sample data loaded.");
+  });
+
+});
+document.addEventListener("change", function(e){
+  var el = e.target;
+  if(el.id === "dateInput"){ if(validDate(el.value)){ selDate = el.value; render(); } }
+  else if(el.id === "ttDay"){ ttDay = el.value; render(); }
+  else if(el.id === "activePeriodsSel"){ school().activePeriods = +el.value; commit("Active periods updated."); }
+  else if(el.id === "schedModeSel"){ switchScheduleMode(school(), el.value); commit("Switched to "+el.value+"-period timetable."); }
+  else if(el.id === "classRangeSel"){ school().classRange = el.value; commit("School class range updated."); }
+  else if(el.id === "clsGradeSel"){ clsGrade = el.value; clsSection = ""; render(); }
+  else if(el.id === "clsSectionSel"){ clsSection = el.value; render(); }
+  else if(el.id === "clsDaySel"){ clsDay = el.value; render(); }
+  else if(el.id === "clsDateInput"){ if(validDate(el.value)){ selDate = el.value; render(); } }
+  else if(el.id === "impSheet"){
+    impState.other.sheet = el.value;
+    impState.other.report = null;
+    render();
+  }
+  else if(el.id === "impWb_teachers" || el.id === "impWb_timetable" || el.id === "impWb_other"){
+    var wSlot = el.id.replace("impWb_","");
+    var wTarget = wSlot === "other" ? impState.other : impState[wSlot];
+    if(wTarget.wb){
+      wTarget.wb.selected = el.value;
+      wTarget.text = wTarget.wb.csvBySheet[el.value] || "";
+      var wKey = wSlot === "other" ? impState.other.sheet : wSlot;
+      wTarget.report = validateImport(school(), wKey, wTarget.text);
+      render();
+      toast(wTarget.report.ready ? "Tab '"+el.value+"' ready ("+wTarget.report.validRows+" rows)." : "Tab '"+el.value+"' has "+wTarget.report.errors.length+" error(s).");
+    }
+  }
+  else if((el.id === "impFile_teachers" || el.id === "impFile_timetable" || el.id === "impFile_other") && el.files[0]){
+    var slotId = el.id.replace("impFile_","");
+    var file = el.files[0], reader = new FileReader();
+    var target = slotId === "other" ? impState.other : impState[slotId];
+    var isExcel = /\.(xlsx|xls)$/i.test(file.name);
+    if(isExcel){
+      if(typeof XLSX === "undefined"){
+        toast("Excel (.xlsx/.xls) import requires an internet connection for SheetJS, or copy-paste cells from Excel/Sheets directly.");
+        return;
+      }
+      reader.onload = function(){
+        try{
+          var wb = XLSX.read(new Uint8Array(reader.result), {type:"array"});
+          if(!wb.SheetNames || !wb.SheetNames.length) throw new Error("No worksheets found.");
+          var csvBySheet = {};
+          for(var si=0;si<wb.SheetNames.length;si++){
+            var sName = wb.SheetNames[si];
+            csvBySheet[sName] = XLSX.utils.sheet_to_csv(wb.Sheets[sName], {blankrows:true});
+          }
+          if(slotId === "other") impState.other.sheet = "leaves";
+          var sheetKey = slotId === "other" ? impState.other.sheet : slotId;
+          var picked = matchWbSheet(wb.SheetNames, sheetKey);
+          target.wb = wb.SheetNames.length > 1 ? {fileName:file.name, sheets:wb.SheetNames, selected:picked, csvBySheet:csvBySheet} : null;
+          target.text = csvBySheet[picked] || "";
+          target.report = validateImport(school(), sheetKey, target.text);
+          render();
+          toast(target.report.ready ? "Excel loaded ("+picked+": "+target.report.validRows+" rows ready)." : "Excel loaded ("+picked+") with "+target.report.errors.length+" error(s).");
+        }catch(err){
+          toast("Could not read Excel file: " + err.message);
+        }
+      };
+      reader.onerror = function(){ toast("Could not read the Excel file."); };
+      reader.readAsArrayBuffer(file);
+    }else{
+      reader.onload = function(){
+        if(slotId === "other" && /\.json$/i.test(file.name)) impState.other.sheet = "json";
+        if(slotId === "other" && /\.(csv|tsv)$/i.test(file.name)) impState.other.sheet = "leaves";
+        target.wb = null;
+        target.text = reader.result;
+        target.report = validateImport(school(), slotId === "other" ? impState.other.sheet : slotId, reader.result);
+        render();
+        toast(target.report.ready ? "File loaded and validated ("+target.report.validRows+" rows ready)." : "File loaded with "+target.report.errors.length+" error(s).");
+      };
+      reader.onerror = function(){ toast("Could not read the file."); };
+      reader.readAsText(file);
+    }
+  }
+});
+document.addEventListener("input", function(e){
+  if(e.target.id === "searchBox"){
+    search = e.target.value; render();
+    var box = $("searchBox"); if(box){ box.focus(); box.setSelectionRange(search.length, search.length); }
+  }else if(e.target.id === "ttSearchBox"){
+    ttSearch = e.target.value; render();
+    var tbox = $("ttSearchBox"); if(tbox){ tbox.focus(); tbox.setSelectionRange(ttSearch.length, ttSearch.length); }
+  }else if(e.target.id === "impText_teachers" || e.target.id === "impText_timetable" || e.target.id === "impText_other"){
+    var slotId = e.target.id.replace("impText_","");
+    var target = slotId === "other" ? impState.other : impState[slotId];
+    target.text = e.target.value;
+    target.wb = null;
+    if(target.report){ target.report = null; render(); $(e.target.id).focus(); }
+  }
+});
+// Ctrl+P / browser menu print also gets the clean sheet
+window.addEventListener("beforeprint", function(){ $("printArea").innerHTML = sheetHTML(); });
+
+// ===================== CLOUD LOGIN + SYNC =====================
+// Firebase keeps 3 kinds of documents per school (all under schools/{uid}/parts):
+//   core (teachers, timetable, settings), leaves, and one "arr-DATE" per saved arrangement.
+// Every document carries a revision number. A save only goes through if nobody else
+// saved that document first, so one phone can never silently erase another phone's work.
+var cloud = null;
+var cloudState = null;   // {uid, email, parts, synced, rev, loaded, ready, timer, busy, again, unsub}
+
+function canon(v){          // same data always gives the same text
+  if(Array.isArray(v)) return "["+v.map(canon).join(",")+"]";
+  if(v && typeof v === "object"){
+    return "{"+Object.keys(v).sort().filter(function(k){ return v[k] !== undefined; }).map(function(k){ return JSON.stringify(k)+":"+canon(v[k]); }).join(",")+"}";
+  }
+  return JSON.stringify(v);
+}
+function splitSchool(s){
+  var parts = {}, core = {}, k;
+  for(k in s){ if(k !== "schoolId" && k !== "leaves" && k !== "arrangements") core[k] = s[k]; }
+  parts.core = canon(core);
+  parts.leaves = canon({leaves:s.leaves});
+  for(var d in s.arrangements) parts["arr-"+d] = canon({list:s.arrangements[d]});
+  return parts;
+}
+function assemble(st){
+  var obj = st.parts.core ? JSON.parse(st.parts.core) : {};
+  obj.leaves = st.parts.leaves ? (JSON.parse(st.parts.leaves).leaves || []) : [];
+  obj.arrangements = {};
+  for(var id in st.parts){
+    if(id.indexOf("arr-") === 0) obj.arrangements[id.slice(4)] = JSON.parse(st.parts[id]).list || [];
+  }
+  return obj;
+}
+function hasUnsynced(){
+  var st = cloudState, s = school();
+  if(!st || !st.ready || !s) return false;
+  var parts = splitSchool(s), id;
+  for(id in parts){ if(st.synced[id] !== parts[id]) return true; }
+  for(id in st.synced){ if(!(id in parts)) return true; }
+  return false;
+}
+function setSync(text, color){
+  var el = $("syncState");
+  if(el){ el.textContent = text; el.style.color = color || "#fff"; }
+}
+function showGate(html){ $("gate").innerHTML = "<div class='gbox'><div class='gbrand'><img src=\"data:image/png;base64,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\" alt=\"School Proxy Manager logo\"><b>School Proxy Manager</b><span>LEAVE ARRANGEMENT</span></div>"+html+"</div>"; $("gate").classList.add("show"); }
+function hideGate(){ $("gate").classList.remove("show"); $("gate").innerHTML = ""; }
+
+function authMessage(e){
+  var c = e && e.code ? String(e.code) : "";
+  if(c.indexOf("invalid-credential") >= 0 || c.indexOf("wrong-password") >= 0 || c.indexOf("user-not-found") >= 0) return "Incorrect email or password.";
+  if(c.indexOf("invalid-email") >= 0) return "Please enter a valid email address.";
+  if(c.indexOf("too-many-requests") >= 0) return "Too many failed attempts. Please try again later.";
+  if(c.indexOf("network") >= 0) return "No internet connection. Please check your network and try again.";
+  if(c.indexOf("unauthorized-domain") >= 0) return "This website is not authorized in Firebase (add it under Authorized domains).";
+  return "Could not sign in. " + (e && e.message ? e.message : "");
+}
+function showLogin(msg, email){
+  showGate("<p class='mute' style='text-align:center;margin:0'>Sign in with your school's email and password.</p>"+
+    "<label>Email<input id='gEmail' type='email' autocomplete='username' value='"+esc(email || "")+"'></label>"+
+    "<label>Password<input id='gPass' type='password' autocomplete='current-password'></label>"+
+    "<p class='gmsg' id='gMsg'>"+esc(msg || "")+"</p>"+
+    "<div class='row'><button class='primary' id='gLogin'>Login</button><button id='gReset'>Forgot password?</button></div>");
+  function go(){
+    var em = $("gEmail").value.trim(), pw = $("gPass").value;
+    if(!em || !pw){ $("gMsg").textContent = "Please enter both email and password."; return; }
+    $("gLogin").disabled = true; $("gMsg").style.color = "#5d6880"; $("gMsg").textContent = "Signing in…";
+    cloud.signIn(em, pw).catch(function(e){ showLogin(authMessage(e), em); });
+  }
+  $("gLogin").onclick = go;
+  $("gPass").onkeydown = function(e){ if(e.key === "Enter") go(); };
+  $("gReset").onclick = function(){
+    var em = $("gEmail").value.trim();
+    if(!em){ $("gMsg").textContent = "Please enter your email address above first."; return; }
+    cloud.resetPassword(em).then(function(){
+      $("gMsg").style.color = "#17663a"; $("gMsg").textContent = "If this email is registered, a password reset link has been sent. Check your spam folder too.";
+    }, function(e){ $("gMsg").textContent = authMessage(e); });
+  };
+}
+
+function applyRemote(){
+  var st = cloudState, s;
+  try{ s = cleanSchool(assemble(st), st.uid); }
+  catch(e){ setSync("⚠ Data error","#ff9b94"); toast("Could not read cloud data: "+e.message); return false; }
+  store = {current:st.uid, schools:{}};
+  store.schools[st.uid] = s;
+  if($("modal").classList.contains("show")) renderLater = true; else render();
+  return true;
+}
+function onCloudDocs(changes, fromCache){
+  var st = cloudState, any = false, i;
+  if(!st) return;
+  if(!st.loaded && !changes.length && fromCache){
+    showGate("<h2>No internet connection</h2><p class='mute'>An internet connection is required to load data from the cloud.</p><button class='primary' id='gRetry'>Try again</button><button id='gOut'>Logout</button>");
+    $("gRetry").onclick = function(){ location.reload(); };
+    $("gOut").onclick = function(){ cloud.signOut(); };
+    return;
+  }
+  for(i=0;i<changes.length;i++){
+    var c = changes[i];
+    if(c.type === "remove"){
+      if(c.id in st.synced) any = true;
+      delete st.parts[c.id]; delete st.synced[c.id]; delete st.rev[c.id];
+    }else{
+      st.rev[c.id] = c.rev;
+      if(st.synced[c.id] !== c.payload){ st.parts[c.id] = c.payload; st.synced[c.id] = c.payload; any = true; }
+    }
+  }
+  if(!st.loaded){
+    st.loaded = true;
+    if(!st.parts.core){ askSetup(); return; }
+    st.ready = true; hideGate();
+    if(applyRemote()) setSync("☁ Saved");
+    return;
+  }
+  if(any && st.ready && applyRemote()){ setSync("☁ Saved"); toast("Updated data received from another device."); }
+}
+function onCloudError(err){
+  var c = err && err.code ? String(err.code) : "";
+  if(c.indexOf("permission-denied") >= 0){
+    showGate("<h2>Access denied</h2><p class='mute'>Either security rules are not published properly, or this school's access has been disabled. Contact the administrator.</p><button id='gOut'>Logout</button>");
+    $("gOut").onclick = function(){ cloud.signOut(); };
+  }else setSync("⚠ Offline","#ff9b94");
+}
+function localBackup(){      // data this browser had before login
+  try{
+    var raw = JSON.parse(localStorage.getItem(KEY) || "null");
+    if(raw && raw.schools && raw.schools[raw.current] && raw.schools[raw.current].teachers.length) return raw.schools[raw.current];
+  }catch(e){}
+  return null;
+}
+function askSetup(){
+  var old = localBackup();
+  showGate("<h2>New school</h2><p class='mute'>No data is in the cloud yet. How would you like to start?</p><div class='col'>"+
+    (old ? "<button class='primary' id='gUp'>Upload this browser's data to the cloud ("+old.teachers.length+" teachers)</button>" : "")+
+    "<button id='gSample'>Start with sample data</button><button id='gEmpty'>Start with an empty school</button><button id='gOut'>Logout</button></div>");
+  function begin(raw){
+    var st = cloudState, s;
+    try{ s = cleanSchool(raw, st.uid); }catch(e){ toast("Invalid data: "+e.message); return; }
+    store = {current:st.uid, schools:{}}; store.schools[st.uid] = s;
+    st.ready = true; hideGate(); render(); doPush();
+  }
+  if(old) $("gUp").onclick = function(){ begin(old); };
+  $("gSample").onclick = function(){ begin(makeSchool(cloudState.uid, cloudState.regName || "My School", 12345, true)); };
+  $("gEmpty").onclick = function(){ begin(makeSchool(cloudState.uid, cloudState.regName || "My School", 1, false)); };
+  $("gOut").onclick = function(){ cloud.signOut(); };
+}
+
+function schedulePush(){
+  var st = cloudState;
+  if(!st || !st.ready) return;
+  clearTimeout(st.timer);
+  setSync("☁ Saving…","#ffd36b");
+  st.timer = setTimeout(doPush, 700);
+}
+function doPush(){
+  var st = cloudState, s = school();
+  if(!st || !st.ready || !s) return;
+  clearTimeout(st.timer);
+  if(st.busy){ st.again = true; return; }
+  var parts = splitSchool(s), writes = [], deletes = [], id;
+  for(id in parts){ if(st.synced[id] !== parts[id]) writes.push({id:id, payload:parts[id], baseRev:st.rev[id] || 0, old:st.synced[id]}); }
+  for(id in st.synced){ if(id.indexOf("arr-") === 0 && !(id in parts)) deletes.push({id:id, baseRev:st.rev[id] || 0, old:st.synced[id]}); }
+  if(!writes.length && !deletes.length){ setSync("☁ Saved"); return; }
+  // mark as saved first, so our own change coming back is not treated as someone else's
+  writes.forEach(function(w){ st.synced[w.id] = w.payload; });
+  deletes.forEach(function(d){ delete st.synced[d.id]; });
+  function undo(){
+    writes.forEach(function(w){ if(w.old === undefined) delete st.synced[w.id]; else st.synced[w.id] = w.old; });
+    deletes.forEach(function(d){ st.synced[d.id] = d.old; });
+  }
+  st.busy = true;
+  cloud.commit(st.uid, writes, deletes).then(function(res){
+    st.busy = false;
+    if(res && res.conflict){
+      undo(); setSync("⚠ Conflict","#ff9b94");
+      toast("Another device saved changes first. Loading the latest data—please reapply your change.");
+      resync(); return;
+    }
+    writes.forEach(function(w){ if(res.revs && res.revs[w.id] != null) st.rev[w.id] = res.revs[w.id]; });
+    deletes.forEach(function(d){ delete st.rev[d.id]; });
+    if(st.again){ st.again = false; doPush(); } else setSync("☁ Saved");
+  }, function(err){
+    st.busy = false; undo();
+    setSync("⚠ Not saved","#ff9b94");
+    toast("Could not save (network issue?). Retrying shortly—please keep this tab open.");
+    clearTimeout(st.timer); st.timer = setTimeout(doPush, 15000);
+  });
+}
+function resync(){          // throw away local state and take everything from the cloud
+  var st = cloudState;
+  if(!st) return;
+  cloud.getAll(st.uid).then(function(list){
+    st.parts = {}; st.synced = {}; st.rev = {};
+    list.forEach(function(c){ st.parts[c.id] = c.payload; st.synced[c.id] = c.payload; st.rev[c.id] = c.rev; });
+    if(!st.parts.core){ st.ready = false; askSetup(); return; }
+    if(applyRemote()) setSync("☁ Saved");
+  }, function(){ setSync("⚠ Offline","#ff9b94"); });
+}
+function cloudLogout(){
+  var msg = hasUnsynced() ? "Some changes are not saved yet. Log out anyway?" : "Log out?";
+  ask(msg, function(){ cloud.signOut(); });
+}
+function showDenied(email, msg){
+  showGate("<h2>Access denied</h2><p class='mute'>"+esc(msg)+"</p><p class='mute'>"+esc(email || "")+"</p><button id='gOut'>Logout</button>");
+  $("gOut").onclick = function(){ cloud.signOut(); };
+}
+// ---- owner (admin) panel: registers schools, can stop a school's access ----
+function showAdmin(user, note){
+  showGate("<h2>Admin Panel</h2><p class='mute'>Only registered schools can sign in.</p><p class='mute'>Loading…</p>");
+  cloud.listRegs().then(function(list){
+    list.sort(function(x,y){ return x.name < y.name ? -1 : 1; });
+    var rows = list.map(function(r){
+      return "<div class='row' style='justify-content:space-between;border-top:1px solid var(--line);padding-top:6px'><div><b>"+esc(r.name)+"</b><br><span class='mute'>"+esc(r.email)+"</span><br><span style='color:"+(r.active ? "#17663a" : "#98201a")+"'>"+(r.active ? "Active" : "Disabled")+"</span></div>"+
+        "<div class='col'><button data-t='"+(r.active ? "off" : "on")+"' data-e='"+esc(r.email)+"' data-n='"+esc(r.name)+"'>"+(r.active ? "Disable" : "Enable")+"</button><button data-t='del' data-e='"+esc(r.email)+"'>Remove</button></div></div>";
+    }).join("");
+    showGate("<h2>Admin Panel</h2><p class='mute'>Only schools registered here can sign in.</p>"+
+      "<label>School name<input id='aName'></label><label>School email<input id='aEmail' type='email'></label>"+
+      "<p class='gmsg' id='aMsg'>"+esc(note || "")+"</p><button class='primary' id='aAdd'>Register school</button>"+
+      "<p class='mute'>After registering, create a user with the same email and a password in Firebase Console → Authentication → Users → Add user, then share the credentials with the school.</p>"+
+      "<h3>Registered schools ("+list.length+")</h3>"+(rows || "<p class='mute'>No schools registered yet.</p>")+
+      "<button id='aOut'>Logout</button>");
+    $("aOut").onclick = function(){ cloud.signOut(); };
+    $("aAdd").onclick = function(){
+      var n = $("aName").value.trim(), e = $("aEmail").value.trim().toLowerCase();
+      if(!n || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){ $("aMsg").textContent = "Please enter a name and a valid email address."; return; }
+      cloud.setReg(e, n, true).then(function(){ showAdmin(user, n+" registered."); }, function(){ $("aMsg").textContent = "Could not save. Please check Firestore rules."; });
+    };
+    $("gate").querySelectorAll("button[data-t]").forEach(function(btn){
+      btn.onclick = function(){
+        var t = btn.getAttribute("data-t"), e = btn.getAttribute("data-e"), n = btn.getAttribute("data-n");
+        if(t === "del"){ if(!confirm("Remove "+e+" from the registry? Its data will not be deleted, only sign-in access will be disabled.")) return; cloud.delReg(e).then(function(){ showAdmin(user, "Removed."); }); }
+        else cloud.setReg(e, n, t === "on").then(function(){ showAdmin(user, t === "on" ? "Enabled." : "Disabled."); });
+      };
+    });
+  }, function(){ showDenied(user.email, "Could not load admin list. Check Firestore rules or admin permissions."); });
+}
+function startCloud(){
+  cloud.onAuth(function(user){
+    if(!user){
+      if(cloudState && cloudState.unsub) try{ cloudState.unsub(); }catch(e){}
+      cloudState = null; store = null; renderLater = false; lastUid = null;
+      $("logoutBtn").hidden = true; $("syncState").textContent = "";
+      $("schoolName0").textContent = ""; $("view").innerHTML = "";
+      showLogin("");
+      return;
+    }
+    if(lastUid === user.uid) return;
+    lastUid = user.uid; store = null; $("view").innerHTML = "";
+    showGate("<h2>Loading…</h2><p class='mute'>Checking access.</p>");
+    cloud.isAdmin(user.uid).then(function(admin){
+      if(admin){ showAdmin(user); return null; }
+      return cloud.getReg((user.email || "").toLowerCase()).then(function(reg){
+        if(!reg){ showDenied(user.email, "This email is not registered for any school. Contact the administrator."); return; }
+        if(reg.active !== true){ showDenied(user.email, "Access for this school is currently disabled. Contact the administrator."); return; }
+        cloudState = {uid:user.uid, email:user.email, regName:reg.name, parts:{}, synced:{}, rev:{}, loaded:false, ready:false, timer:null, busy:false, again:false, unsub:null};
+        setSync("☁ Connecting…","#ffd36b");
+        cloudState.unsub = cloud.listen(user.uid, onCloudDocs, onCloudError);
+      });
+    }).catch(function(e){ showDenied(user.email, "Could not verify access (network or rules error). "+(e && e.code ? e.code : "")); });
+  });
+}
+var lastUid = null;
+window.addEventListener("online", function(){ if(cloudState && cloudState.ready) doPush(); });
+window.addEventListener("beforeunload", function(e){
+  if(cloudState && cloudState.ready && (cloudState.busy || hasUnsynced())){ e.preventDefault(); e.returnValue = ""; }
+});
+
+function startLocal(){
+  store = loadStore();
+  for(var sid in store.schools) reconcile(store.schools[sid]);   // re-check older saved arrangements
+  saveStore();
+  render();
+}
+window.cloudReady.then(function(adapter){
+  cloud = adapter;
+  if(cloud) startCloud(); else startLocal();
+});
+if(hosted) window.claude.use("downloads").then(function(d){ downloads = d; }).catch(function(){});
+</script>
+
+<script type="module">
+// Firebase part. Needs internet and a website that is listed in Firebase > Authentication > Settings > Authorized domains.
+(async function(){
+  function done(a, why){ window.cloudWhy = why || ""; window.cloudAdapter = a; if(window.__cloudResolve) window.__cloudResolve(a); }
+  if(window.cloudAdapter){ done(window.cloudAdapter); return; }
+  if(window.claude){ done(null, "claude.ai page"); return; }
+  if(!(location.protocol === "https:" || location.hostname === "localhost")){ done(null, "local/http link - HTTPS required"); return; }
+  try{
+    var V = "https://www.gstatic.com/firebasejs/13.5.0/";
+    var appM = await import(V+"firebase-app.js");
+    var authM = await import(V+"firebase-auth.js");
+    var fs = await import(V+"firebase-firestore.js");
+    var app = appM.initializeApp({
+      apiKey: "AIzaSyBzNRsH-dSWzBCyC2hI4RVD3b8g0SDT1nY",
+      authDomain: "school-proxy-d7c36.firebaseapp.com",
+      projectId: "school-proxy-d7c36",
+      storageBucket: "school-proxy-d7c36.firebasestorage.app",
+      messagingSenderId: "926424002332",
+      appId: "1:926424002332:web:44cd131edc037122de54d9"
+    });
+    var auth = authM.getAuth(app), db = fs.getFirestore(app);
+    var device = "d" + Math.random().toString(36).slice(2, 10);
+    function col(uid){ return fs.collection(db, "schools", uid, "parts"); }
+    done({
+      onAuth: function(cb){ return authM.onAuthStateChanged(auth, function(u){ cb(u ? {uid:u.uid, email:u.email} : null); }); },
+      signIn: function(e, p){ return authM.signInWithEmailAndPassword(auth, e, p); },
+      signOut: function(){ return authM.signOut(auth); },
+      resetPassword: function(e){ return authM.sendPasswordResetEmail(auth, e); },
+      isAdmin: function(uid){ return fs.getDoc(fs.doc(db, "admins", uid)).then(function(d){ return d.exists(); }); },
+      getReg: function(email){ return fs.getDoc(fs.doc(db, "registered", email)).then(function(d){ return d.exists() ? d.data() : null; }); },
+      listRegs: function(){ return fs.getDocs(fs.collection(db, "registered")).then(function(sn){ return sn.docs.map(function(d){ return {email:d.id, name:d.data().name, active:d.data().active === true}; }); }); },
+      setReg: function(email, name, active){ return fs.setDoc(fs.doc(db, "registered", email), {name:name, active:active, at:fs.serverTimestamp()}); },
+      delReg: function(email){ return fs.deleteDoc(fs.doc(db, "registered", email)); },
+      listen: function(uid, onDocs, onErr){
+        return fs.onSnapshot(col(uid), function(snap){
+          var list = snap.docChanges().map(function(c){
+            var d = c.doc.data();
+            return {id:c.doc.id, type:c.type === "removed" ? "remove" : "upsert", payload:d.payload, rev:d.rev || 0};
+          });
+          onDocs(list, snap.metadata.fromCache);
+        }, onErr);
+      },
+      getAll: function(uid){
+        return fs.getDocs(col(uid)).then(function(snap){
+          return snap.docs.map(function(d){ return {id:d.id, payload:d.data().payload, rev:d.data().rev || 0}; });
+        });
+      },
+      commit: function(uid, writes, deletes){
+        return fs.runTransaction(db, async function(tx){
+          var items = writes.concat(deletes), snaps = [], i;
+          for(i=0;i<items.length;i++){ snaps.push(await tx.get(fs.doc(db, "schools", uid, "parts", items[i].id))); }
+          for(i=0;i<items.length;i++){
+            var cur = snaps[i].exists() ? (snaps[i].data().rev || 0) : 0;
+            if(cur !== items[i].baseRev) return {conflict:items[i].id};
+          }
+          var revs = {};
+          for(i=0;i<items.length;i++){
+            var ref = fs.doc(db, "schools", uid, "parts", items[i].id);
+            if(i < writes.length){
+              revs[items[i].id] = items[i].baseRev + 1;
+              tx.set(ref, {payload:items[i].payload, rev:items[i].baseRev + 1, by:device, at:fs.serverTimestamp()});
+            }else if(snaps[i].exists()) tx.delete(ref);
+          }
+          return {revs:revs};
+        });
+      }
+    });
+  }catch(e){ console.error("Cloud not available:", e); done(null, "Firebase failed to load: " + (e && e.message ? e.message : e)); }
+})();
+</script>
+</body>
+</html>
